@@ -1,0 +1,14 @@
+# Allow only application sources and build inputs.
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!pnpm-lock.yaml
+!index.html
+!nginx.conf
+!tsconfig.json
+!vite.config.ts
+!src/
+!src/**
+!public/
+!public/**

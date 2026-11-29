@@ -1,0 +1,9 @@
+{
+  "id": "cdfd69a4-f9c0-4d0e-8978-73cab477c928",
+  "kind": "admin-browser",
+  "buildId": "894b013978475f27",
+  "startedAt": "2026-11-29T12:41:46.696Z",
+  "status": "PASSED",
+  "output": "\nRunning 6 tests using 1 worker\n\n(node:34708) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n  ok 1 [desktop] › e2e\\admin.spec.ts:51:1 › 管理员构造余额不足，用户端点击付款后核对真实记录 (2.8s)\n  ok 2 [desktop] › e2e\\admin.spec.ts:64:1 › 管理员注入付款响应丢失，用户端核实原请求后恢复 (2.1s)\n  ok 3 [desktop] › e2e\\admin.spec.ts:91:1 › 管理员网页启动真实压测并取消 (5.4s)\n(node:46428) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n(Use `node --trace-warnings ...` to show where the warning was created)\n  ok 4 [mobile] › e2e\\admin.spec.ts:51:1 › 管理员构造余额不足，用户端点击付款后核对真实记录 (2.7s)\n  ok 5 [mobile] › e2e\\admin.spec.ts:64:1 › 管理员注入付款响应丢失，用户端核实原请求后恢复 (2.3s)\n  ok 6 [mobile] › e2e\\admin.spec.ts:91:1 › 管理员网页启动真实压测并取消 (3.1s)\n\n  6 passed (21.1s)\n",
+  "completedAt": "2026-11-29T12:42:08.504Z"
+}

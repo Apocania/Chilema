@@ -1,0 +1,33 @@
+{
+  "date": "2026-11-29",
+  "java": {
+    "com.chilema.BusinessIntegrationTest": {
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "com.chilema.PricingTest": {
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "com.chilema.QuoteFingerprintTest": {
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "clientApiTests": {
+    "tests": 10,
+    "passed": 10
+  },
+  "browserE2E": {
+    "tests": 6,
+    "passed": 6,
+    "browser": "Microsoft Edge 158.0.4370.45"
+  },
+  "runtimeChecks": 10
+}

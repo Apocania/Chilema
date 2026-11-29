@@ -1,0 +1,78 @@
+name: V1 verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: verification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "24.14.0" }
+      - name: Public repository boundary
+        run: |
+          node scripts/repository-check.mjs --self-test
+          node scripts/repository-check.mjs
+          for file in control/*.mjs control/public/app.js scripts/*.mjs; do node --check "$file"; done
+  verify:
+    needs: source-hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - uses: pnpm/action-setup@v4
+        with: { version: "10.32.1" }
+      - uses: actions/setup-node@v4
+        with:
+          {
+            node-version: "24.14.0",
+            cache: pnpm,
+            cache-dependency-path: frontend/pnpm-lock.yaml,
+          }
+      - name: Java tests including real containers
+        run: |
+          chmod +x backend/mvnw
+          ./backend/mvnw -f backend/pom.xml -B -ntp verify
+          node scripts/assert-integration-tests.mjs
+      - name: Frontend typecheck and production build
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test:api
+          pnpm build
+          pnpm exec playwright install --with-deps chromium
+      - name: Start the actual application
+        run: |
+          docker compose up -d --build
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/actuator/health; then exit 0; fi
+            sleep 3
+          done
+          docker compose logs --tail 100
+          exit 1
+      - name: Real checkout browser tests
+        working-directory: frontend
+        run: pnpm test:e2e checkout.spec.ts
+      - name: Recovery and persistence against real services
+        run: node scripts/verify-runtime.mjs --faults
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v1-verification
+          retention-days: 7
+          path: |
+            backend/target/surefire-reports
+            frontend/playwright-report
+            frontend/test-results
+            .runtime/verification.json
+      - name: Stop project containers
+        if: always()
+        run: docker compose down

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chilema.local/contracts/order-card/v1",
+  "title": "对话订单卡契约（M2 接入）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "cardId",
+    "taskId",
+    "taskVersion",
+    "status",
+    "quoteId",
+    "cartVersion",
+    "expiresAt",
+    "snapshot",
+    "actions"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "cardId": { "type": "string", "format": "uuid" },
+    "taskId": { "type": "string", "format": "uuid" },
+    "taskVersion": { "type": "integer", "minimum": 0 },
+    "status": {
+      "enum": [
+        "DRAFT_QUOTE",
+        "PENDING_PAYMENT",
+        "PAID",
+        "EXPIRED",
+        "CLOSED",
+        "REFUNDED"
+      ]
+    },
+    "quoteId": { "type": "string", "format": "uuid" },
+    "cartVersion": { "type": "integer", "minimum": 0 },
+    "orderId": { "type": ["string", "null"] },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "snapshot": {
+      "type": "object",
+      "required": [
+        "storeId",
+        "storeName",
+        "items",
+        "address",
+        "fees",
+        "etaMinutes",
+        "etaSimulated"
+      ],
+      "properties": {
+        "storeId": { "type": "integer", "minimum": 1 },
+        "storeName": { "type": "string" },
+        "etaMinutes": { "type": "integer", "minimum": 0 },
+        "etaSimulated": { "const": true },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["skuId", "name", "quantity", "price"],
+            "properties": {
+              "skuId": { "type": "integer", "minimum": 1 },
+              "name": { "type": "string" },
+              "quantity": { "type": "integer", "minimum": 1, "maximum": 99 },
+              "price": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "address": {
+          "type": "object",
+          "required": ["id", "recipient", "detail"]
+        },
+        "fees": {
+          "type": "object",
+          "required": [
+            "subtotal",
+            "packagingFee",
+            "deliveryFee",
+            "storeDiscount",
+            "couponDiscount",
+            "total"
+          ],
+          "properties": {
+            "subtotal": { "type": "integer", "minimum": 0 },
+            "packagingFee": { "type": "integer", "minimum": 0 },
+            "deliveryFee": { "type": "integer", "minimum": 0 },
+            "storeDiscount": { "type": "integer", "minimum": 0 },
+            "couponDiscount": { "type": "integer", "minimum": 0 },
+            "total": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "enum": ["EDIT_CART", "SUBMIT_ORDER", "OPEN_PAYMENT", "VIEW_ORDER"]
+      }
+    }
+  }
+}

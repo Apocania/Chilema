@@ -1,0 +1,10 @@
+# Allow only the files consumed by the build.
+**
+!Dockerfile
+!.dockerignore
+!pom.xml
+!mvnw
+!.mvn/
+!.mvn/**
+!src/
+!src/**

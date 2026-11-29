@@ -1,0 +1,80 @@
+name: chilema
+services:
+  mysql:
+    image: mysql:8.4.7
+    environment:
+      MYSQL_DATABASE: chilema
+      MYSQL_USER: chilema
+      MYSQL_PASSWORD: ${DB_PASSWORD:-chilema-local}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-chilema-root-local}
+    command:
+      [
+        "--character-set-server=utf8mb4",
+        "--collation-server=utf8mb4_0900_ai_ci",
+        "--default-time-zone=+00:00",
+      ]
+    ports: ["127.0.0.1:13306:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    restart: unless-stopped
+  redis:
+    image: redis:8.2.3-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["127.0.0.1:16379:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  rabbitmq:
+    image: rabbitmq:4.2.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: chilema
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-chilema-local}
+    ports: ["127.0.0.1:15673:5672", "127.0.0.1:15672:15672"]
+    volumes: ["rabbit-data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  api:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/chilema?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=UTF-8
+      DB_PASSWORD: ${DB_PASSWORD:-chilema-local}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBIT_HOST: rabbitmq
+      RABBIT_PORT: 5672
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:-chilema-local}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-chilema123}
+      ORDER_TTL_SECONDS: ${ORDER_TTL_SECONDS:-900}
+      ACCEPTANCE_DELAY_SECONDS: ${ACCEPTANCE_DELAY_SECONDS:-30}
+      FULFILLMENT_STEP_SECONDS: ${FULFILLMENT_STEP_SECONDS:-20}
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    depends_on: [api]
+    ports: ["127.0.0.1:3000:80"]
+    restart: unless-stopped
+volumes:
+  mysql-data:
+  redis-data:
+  rabbit-data:

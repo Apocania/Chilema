@@ -1,0 +1,68 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+spring:
+  application:
+    name: chilema-api
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:13306/chilema?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=UTF-8}
+    username: ${DB_USER:chilema}
+    password: ${DB_PASSWORD:chilema-local}
+    hikari:
+      maximum-pool-size: 12
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:16379}
+      timeout: 750ms
+      connect-timeout: 750ms
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    port: ${RABBIT_PORT:15673}
+    username: ${RABBIT_USER:chilema}
+    password: ${RABBIT_PASSWORD:chilema-local}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        default-requeue-rejected: false
+        prefetch: 8
+  flyway:
+    enabled: true
+  task:
+    scheduling:
+      pool:
+        size: 2
+mybatis:
+  configuration:
+    default-statement-timeout: 10
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+springdoc:
+  api-docs:
+    path: /api/openapi
+  swagger-ui:
+    path: /api/docs
+chilema:
+  session-cookie: ${SESSION_COOKIE:CHILEMA_SESSION}
+  csrf-cookie: ${CSRF_COOKIE:XSRF-TOKEN}
+  lab:
+    enabled: ${LAB_ENABLED:false}
+    token: ${LAB_CONTROL_TOKEN:}
+  order-ttl-seconds: ${ORDER_TTL_SECONDS:900}
+  quote-ttl-seconds: ${QUOTE_TTL_SECONDS:120}
+  acceptance-delay-seconds: ${ACCEPTANCE_DELAY_SECONDS:30}
+  fulfillment-step-seconds: ${FULFILLMENT_STEP_SECONDS:20}
+  workers-enabled: ${WORKERS_ENABLED:true}
+  secure-cookie: ${SECURE_COOKIE:false}
+  demo-password: ${DEMO_PASSWORD:chilema123}

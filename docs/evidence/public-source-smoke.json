@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-29",
+  "status": "PASSED",
+  "scope": "clean source archive; production images; newly created isolated volumes",
+  "checks": [
+    "all five containers start",
+    "Flyway and demo data on empty database",
+    "Nginx serves built assets",
+    "real login and CSRF",
+    "initial wallet is 50000",
+    "real quote, order and payment",
+    "refund restores exact opening balance"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-29",
+  "status": "PASSED",
+  "scope": "public source preparation and clean export verification",
+  "releaseScope": "V1 plus local development and administrator verification tools; M1B incomplete",
+  "privacy": {
+    "workingTreeAndIndexChecked": true,
+    "knownLocalCredentialsCompared": true,
+    "privateInputsAndRawReportsExcluded": true,
+    "screenshotsReviewed": 5,
+    "imageExifOrCommentsFound": 0
+  },
+  "cleanSource": {
+    "javaTests": 23,
+    "realIntegrationTests": 14,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "clientTests": 10,
+    "frontendBuild": "PASSED",
+    "javaPackage": "PASSED",
+    "dockerApiBuild": "PASSED",
+    "dockerWebBuild": "PASSED",
+    "freshVolumeTransactionSmoke": "PASSED",
+    "dependencyCachesReused": true,
+    "browserTestsRerunThisAudit": false
+  },
+  "repository": {
+    "branch": "main",
+    "license": "MIT",
+    "initialCommitCreated": false,
+    "remoteCreated": false,
+    "pushed": false,
+    "remoteCiExecuted": false
+  }
+}

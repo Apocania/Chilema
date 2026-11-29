@@ -1,0 +1,52 @@
+name: chilema-lab
+services:
+  mysql:
+    image: mysql:8.4.7
+    environment:
+      MYSQL_DATABASE: chilema_lab
+      MYSQL_USER: chilema
+      MYSQL_PASSWORD: ${DB_PASSWORD:-chilema-local}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-chilema-root-local}
+    command:
+      [
+        "--character-set-server=utf8mb4",
+        "--collation-server=utf8mb4_0900_ai_ci",
+        "--default-time-zone=+00:00",
+      ]
+    ports: ["127.0.0.1:13307:3306"]
+    volumes: ["lab-mysql:/var/lib/mysql"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+  redis:
+    image: redis:8.2.3-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["127.0.0.1:16380:6379"]
+    volumes: ["lab-redis:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  rabbitmq:
+    image: rabbitmq:4.2.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: chilema
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-chilema-local}
+    ports: ["127.0.0.1:25673:5672", "127.0.0.1:25672:15672"]
+    volumes: ["lab-rabbit:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  lab-mysql:
+  lab-redis:
+  lab-rabbit:

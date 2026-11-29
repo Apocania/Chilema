@@ -1,0 +1,127 @@
+package com.chilema;
+
+import static com.chilema.Data.*;
+
+import java.time.Duration;
+import java.util.*;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+
+@Service
+public class CatalogService {
+  private final Db db;
+  private final Json json;
+  private final StringRedisTemplate redis;
+  private final RedisLease lease;
+
+  public CatalogService(Db db, Json json, StringRedisTemplate redis, RedisLease lease) {
+    this.db = db;
+    this.json = json;
+    this.redis = redis;
+    this.lease = lease;
+  }
+
+  public List<Map<String, Object>> stores() {
+    return db.stores().stream().map(this::storeView).toList();
+  }
+
+  public Map<String, Object> storeView(Map<String, Object> row) {
+    return map(
+        "id",
+        n(row, "id"),
+        "name",
+        s(row, "name"),
+        "category",
+        s(row, "category"),
+        "description",
+        s(row, "description"),
+        "image",
+        s(row, "image"),
+        "open",
+        bool(row, "is_open"),
+        "deliveryFee",
+        n(row, "delivery_fee"),
+        "packagingFee",
+        n(row, "packaging_fee"),
+        "minSpend",
+        n(row, "min_spend"),
+        "discountThreshold",
+        n(row, "discount_threshold"),
+        "discountAmount",
+        n(row, "discount_amount"),
+        "etaMinutes",
+        n(row, "eta_minutes"));
+  }
+
+  public Map<String, Object> menu(Long storeId, String search) {
+    if (storeId != null && db.store(storeId) == null)
+      throw new ApiException(404, "STORE_NOT_FOUND", "店铺不存在");
+    String key = "chilema:menu:" + (storeId == null ? "all" : storeId);
+    if (!search.isBlank()) return loadMenu(storeId, search);
+    String token = id();
+    boolean locked = false;
+    try {
+      String cached = redis.opsForValue().get(key);
+      if (cached != null) return json.read(cached);
+      locked = lease.acquire(key + ":lock", token, Duration.ofSeconds(3));
+    } catch (org.springframework.dao.DataAccessException ignored) {
+      /* Cache is optional; transactions always use MySQL. */
+    }
+    Map<String, Object> result = loadMenu(storeId, search);
+    if (locked)
+      try {
+        // Publish only while still holding the lease; an expired builder cannot overwrite a newer
+        // cache.
+        lease.publish(key + ":lock", token, key, json.write(result), 30);
+      } catch (org.springframework.dao.DataAccessException ignored) {
+      }
+    return result;
+  }
+
+  private Map<String, Object> loadMenu(Long storeId, String search) {
+    Map<Long, Map<String, Object>> products = new LinkedHashMap<>();
+    for (var row : db.menu(storeId, search)) {
+      long pid = n(row, "product_id");
+      var product =
+          products.computeIfAbsent(
+              pid,
+              k ->
+                  map(
+                      "id",
+                      pid,
+                      "storeId",
+                      n(row, "store_id"),
+                      "name",
+                      s(row, "product_name"),
+                      "description",
+                      s(row, "description"),
+                      "category",
+                      s(row, "category"),
+                      "tags",
+                      Arrays.asList(s(row, "tags").split(",")),
+                      "image",
+                      s(row, "image"),
+                      "skus",
+                      new ArrayList<Map<String, Object>>()));
+      @SuppressWarnings("unchecked")
+      var skus = (List<Map<String, Object>>) product.get("skus");
+      skus.add(
+          map(
+              "id",
+              n(row, "sku_id"),
+              "name",
+              s(row, "sku_name"),
+              "price",
+              n(row, "price"),
+              "available",
+              n(row, "available")));
+    }
+    return map(
+        "store",
+        storeId == null ? null : storeView(db.store(storeId)),
+        "products",
+        new ArrayList<>(products.values()),
+        "source",
+        "SIMULATED_CATALOG");
+  }
+}

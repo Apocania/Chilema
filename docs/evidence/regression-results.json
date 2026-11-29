@@ -1,0 +1,128 @@
+[
+  {
+    "id": "f78c8dab-50ca-4797-acac-4403a4129df1",
+    "type": "checks",
+    "title": "桌面与手机页面回归",
+    "status": "PASSED",
+    "environment": "本地开发 / 独立测试容器",
+    "buildId": "b7e79b64e984cd12",
+    "createdAt": "2026-11-29T12:36:20.455Z",
+    "steps": [
+      {
+        "title": "桌面与手机真实交易回归通过",
+        "at": "2026-11-29T12:40:05.036Z"
+      }
+    ],
+    "assertions": [
+      {
+        "title": "检查进程成功退出",
+        "expected": 0,
+        "actual": 0,
+        "status": "PASSED"
+      }
+    ],
+    "updatedAt": "2026-11-29T12:40:05.043Z",
+    "browserReport": true,
+    "completedAt": "2026-11-29T12:40:05.043Z"
+  },
+  {
+    "id": "1600898c-aff0-40d3-bd1a-5fceb1acab34",
+    "type": "checks",
+    "title": "Java 真实容器回归",
+    "status": "PASSED",
+    "environment": "本地开发 / 独立测试容器",
+    "buildId": "86260b20e9c9bf38",
+    "createdAt": "2026-11-29T12:33:10.594Z",
+    "steps": [
+      {
+        "title": "Java 与真实中间件集成测试通过",
+        "at": "2026-11-29T12:34:10.666Z",
+        "details": [
+          {
+            "name": "com.chilema.BusinessIntegrationTest",
+            "tests": 14,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          },
+          {
+            "name": "com.chilema.PricingTest",
+            "tests": 7,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          },
+          {
+            "name": "com.chilema.QuoteFingerprintTest",
+            "tests": 2,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "title": "检查进程成功退出",
+        "expected": 0,
+        "actual": 0,
+        "status": "PASSED"
+      }
+    ],
+    "updatedAt": "2026-11-29T12:35:54.968Z",
+    "javaResults": [
+      {
+        "name": "com.chilema.BusinessIntegrationTest",
+        "tests": 14,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.chilema.PricingTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "com.chilema.QuoteFingerprintTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "completedAt": "2026-11-29T12:34:10.673Z"
+  },
+  {
+    "id": "ea50aca0-77e8-422a-b741-8610ad8b09e6",
+    "type": "checks",
+    "title": "客户端测试与构建",
+    "status": "PASSED",
+    "environment": "本地开发 / 独立测试容器",
+    "buildId": "86260b20e9c9bf38",
+    "createdAt": "2026-11-29T12:32:42.938Z",
+    "steps": [
+      {
+        "title": "客户端恢复测试通过",
+        "at": "2026-11-29T12:32:46.323Z"
+      },
+      {
+        "title": "TypeScript 与生产构建通过",
+        "at": "2026-11-29T12:32:49.897Z"
+      }
+    ],
+    "assertions": [
+      {
+        "title": "检查进程成功退出",
+        "expected": 0,
+        "actual": 0,
+        "status": "PASSED"
+      }
+    ],
+    "updatedAt": "2026-11-29T12:35:55.057Z",
+    "completedAt": "2026-11-29T12:32:49.904Z"
+  }
+]

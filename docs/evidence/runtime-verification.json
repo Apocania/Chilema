@@ -1,0 +1,43 @@
+{
+  "startedAt": "2026-11-29T10:11:24.222Z",
+  "base": "http://127.0.0.1:3000",
+  "faults": true,
+  "checks": [
+    {
+      "name": "HTTP login, ownership boundary and CSRF"
+    },
+    {
+      "name": "real HTTP order/payment replay, concurrent debit, refund and cross-user denial",
+      "orderId": "68607bee-0fe6-4b46-8e3f-058e37dc3f38"
+    },
+    {
+      "name": "expired quote requires confirmation; real scheduler closes and releases stock",
+      "orderId": "5500346f-6dc4-45ab-8672-f80347fc9d67"
+    },
+    {
+      "name": "runtime OpenAPI includes future tool entry points"
+    },
+    {
+      "name": "failed consumer retries three times then dead-letters the poison event"
+    },
+    {
+      "name": "RabbitMQ outage preserves committed payment and unsent Outbox",
+      "orderId": "333e5b26-5d2a-4cb2-a3f8-26217788e226"
+    },
+    {
+      "name": "RabbitMQ recovery republishes and consumes the original event once"
+    },
+    {
+      "name": "Redis outage falls back to MySQL for menu and authenticated transactions"
+    },
+    {
+      "name": "all-service restart preserves session, wallet, ledger and resumes fulfillment"
+    },
+    {
+      "name": "wallet ledger reconciliation and inventory bounds",
+      "balance": 48000
+    }
+  ],
+  "account": "audit-679b89a1-867",
+  "completedAt": "2026-11-29T10:13:38.039Z"
+}

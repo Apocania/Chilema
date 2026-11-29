@@ -1,0 +1,158 @@
+{
+  "startedAt": "2026-11-29T12:24:26.916Z",
+  "checks": [
+    {
+      "name": "管理员认证、消费者身份拒绝及 CSRF"
+    },
+    {
+      "name": "开发与验收数据库隔离"
+    },
+    {
+      "name": "真实场景 insufficient-balance",
+      "runId": "79bd68aa-407f-44ac-a9b9-a6dc10ab94cd"
+    },
+    {
+      "name": "真实场景 stock-race",
+      "runId": "839c1489-2ae8-4da7-a4ff-0a55a250c3e2"
+    },
+    {
+      "name": "真实场景 quote-expired",
+      "runId": "8b43cf90-9570-4c37-a41b-0e6dcd88b05d"
+    },
+    {
+      "name": "真实场景 order-expired",
+      "runId": "c6e684fa-dc47-43d2-b8ff-02500fe36bbf"
+    },
+    {
+      "name": "真实场景 duplicate-payment",
+      "runId": "fa2b0f00-ef68-4d31-976e-2648e6fdc61b"
+    },
+    {
+      "name": "真实场景 payment-rollback",
+      "runId": "7e256574-736a-4d3b-913d-b9b1c8ea777b"
+    },
+    {
+      "name": "真实场景 refund",
+      "runId": "6f08c534-5f75-463c-b104-e191609b2aea"
+    },
+    {
+      "name": "真实场景 redis-outage",
+      "runId": "d99795b1-a714-458e-954e-173ba8baf6ff"
+    },
+    {
+      "name": "真实场景 mq-outage",
+      "runId": "b8389736-a293-4586-8fc4-71b018fe7415"
+    },
+    {
+      "name": "真实场景 payment-response-loss",
+      "runId": "af16d7aa-3b8d-40c2-8b8e-2773c5b122ac"
+    },
+    {
+      "name": "真实场景 slow-response",
+      "runId": "ac00e84f-e1fd-4a5b-ae89-fe9429cb2ced"
+    },
+    {
+      "name": "请求关联、敏感内容隐藏及 HTML 报告"
+    },
+    {
+      "name": "源码修改自动编译及 DevTools 实际重载"
+    },
+    {
+      "name": "业务 API 停机时管理面板仍可恢复"
+    },
+    {
+      "name": "k6 实际压测 menu",
+      "runId": "b9faca30-ff8e-4534-a30a-d29b67513d8c",
+      "requests": 90
+    },
+    {
+      "name": "k6 实际压测 checkout",
+      "runId": "9f5952b4-fcb9-4092-a21f-6dff48e70eb3",
+      "requests": 210
+    },
+    {
+      "name": "k6 实际压测 duplicate-payment",
+      "runId": "fce620a6-1f40-4f56-8c16-8068a443fca5",
+      "requests": 364
+    },
+    {
+      "name": "压测停止及取消状态"
+    },
+    {
+      "name": "验收与压测未修改日常订单或账本"
+    }
+  ],
+  "runs": [
+    {
+      "id": "79bd68aa-407f-44ac-a9b9-a6dc10ab94cd",
+      "scenario": "insufficient-balance",
+      "status": "PASSED"
+    },
+    {
+      "id": "839c1489-2ae8-4da7-a4ff-0a55a250c3e2",
+      "scenario": "stock-race",
+      "status": "PASSED"
+    },
+    {
+      "id": "8b43cf90-9570-4c37-a41b-0e6dcd88b05d",
+      "scenario": "quote-expired",
+      "status": "PASSED"
+    },
+    {
+      "id": "c6e684fa-dc47-43d2-b8ff-02500fe36bbf",
+      "scenario": "order-expired",
+      "status": "PASSED"
+    },
+    {
+      "id": "fa2b0f00-ef68-4d31-976e-2648e6fdc61b",
+      "scenario": "duplicate-payment",
+      "status": "PASSED"
+    },
+    {
+      "id": "7e256574-736a-4d3b-913d-b9b1c8ea777b",
+      "scenario": "payment-rollback",
+      "status": "PASSED"
+    },
+    {
+      "id": "6f08c534-5f75-463c-b104-e191609b2aea",
+      "scenario": "refund",
+      "status": "PASSED"
+    },
+    {
+      "id": "d99795b1-a714-458e-954e-173ba8baf6ff",
+      "scenario": "redis-outage",
+      "status": "PASSED"
+    },
+    {
+      "id": "b8389736-a293-4586-8fc4-71b018fe7415",
+      "scenario": "mq-outage",
+      "status": "PASSED"
+    },
+    {
+      "id": "af16d7aa-3b8d-40c2-8b8e-2773c5b122ac",
+      "scenario": "payment-response-loss",
+      "status": "PASSED"
+    },
+    {
+      "id": "ac00e84f-e1fd-4a5b-ae89-fe9429cb2ced",
+      "scenario": "slow-response",
+      "status": "PASSED"
+    },
+    {
+      "id": "b9faca30-ff8e-4534-a30a-d29b67513d8c",
+      "scenario": "load:menu",
+      "status": "PASSED"
+    },
+    {
+      "id": "9f5952b4-fcb9-4092-a21f-6dff48e70eb3",
+      "scenario": "load:checkout",
+      "status": "PASSED"
+    },
+    {
+      "id": "fce620a6-1f40-4f56-8c16-8068a443fca5",
+      "scenario": "load:duplicate-payment",
+      "status": "PASSED"
+    }
+  ],
+  "completedAt": "2026-11-29T12:26:19.315Z"
+}

@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-29",
+  "scope": "local isolated production containers; CI recovery regression",
+  "remoteRun": "https://github.com/Vcity-ci/Chilema/actions/runs/46268779318",
+  "beforeFix": {
+    "apiHealth": 200,
+    "proxyStatus": 502,
+    "responseType": "text/html",
+    "apiAddressChanged": true
+  },
+  "afterFix": {
+    "startedAt": "2026-11-29T14:04:23.201Z",
+    "base": "http://127.0.0.1:3000",
+    "faults": true,
+    "checks": [
+      {
+        "name": "HTTP login, ownership boundary and CSRF"
+      },
+      {
+        "name": "real HTTP order/payment replay, concurrent debit, refund and cross-user denial",
+        "orderId": "c9c45b18-be7a-4283-9415-c685628f8ef3"
+      },
+      {
+        "name": "expired quote requires confirmation; real scheduler closes and releases stock",
+        "orderId": "0f557497-88a7-44a4-b7e6-ad173edc3055"
+      },
+      {
+        "name": "runtime OpenAPI includes future tool entry points"
+      },
+      {
+        "name": "failed consumer retries three times then dead-letters the poison event"
+      },
+      {
+        "name": "RabbitMQ outage preserves committed payment and unsent Outbox",
+        "orderId": "7f73b3f2-d22c-4d2e-982a-1ff318925881"
+      },
+      {
+        "name": "RabbitMQ recovery republishes and consumes the original event once"
+      },
+      {
+        "name": "Redis outage falls back to MySQL for menu and authenticated transactions"
+      },
+      {
+        "name": "all-service restart preserves session, wallet, ledger and resumes fulfillment"
+      },
+      {
+        "name": "API address change recovers through Nginx without restarting web",
+        "apiAddressChanged": true,
+        "webRestarted": false,
+        "proxyStatus": 200
+      },
+      {
+        "name": "wallet ledger reconciliation and inventory bounds",
+        "balance": 48000
+      }
+    ],
+    "account": "audit-fe602f7d-947",
+    "completedAt": "2026-11-29T14:06:47.755Z"
+  }
+}

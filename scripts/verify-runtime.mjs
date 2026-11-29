@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { verifyProxyRecovery } from "./verify-proxy-recovery.mjs";
 
 // Runs against the real local Compose stack. --faults stops/restarts project services.
 // Fixtures use a separate account; existing orders, users and volumes are preserved.
@@ -93,12 +94,24 @@ function client() {
       const split = pair.indexOf("=");
       cookies.set(pair.slice(0, split), pair.slice(split + 1));
     }
-    const result = await response.json();
-    assert.equal(
-      response.status,
-      status,
-      `${method} ${path}: ${JSON.stringify(result)}`,
-    );
+    const contentType = response.headers.get("content-type") ?? "unknown";
+    if (
+      response.status !== status ||
+      !/application\/(?:[\w.+-]*\+)?json\b/i.test(contentType)
+    ) {
+      await response.body?.cancel();
+      throw new Error(
+        `${method} ${path}: expected HTTP ${status} JSON, received HTTP ${response.status} (${contentType})`,
+      );
+    }
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error(
+        `${method} ${path}: HTTP ${response.status} (${contentType}) contained invalid JSON`,
+      );
+    }
     if (
       method !== "GET" &&
       path.startsWith("/api/v1/auth/sessions") &&
@@ -352,6 +365,11 @@ try {
     check(
       "all-service restart preserves session, wallet, ledger and resumes fulfillment",
     );
+    check(
+      "API address change recovers through Nginx without restarting web",
+      await verifyProxyRecovery({ base }),
+    );
+    assert.equal((await api("/api/v1/wallet")).balance, balanceBefore);
   }
   const balance = Number(
     sql(`SELECT balance FROM wallet_accounts WHERE user_id=${userId}`),

@@ -115,6 +115,8 @@ pnpm --dir frontend build
 
 完成浏览器测试后，执行 `node scripts/verify-runtime.mjs --faults` 验证真实 HTTP 幂等、报价过期、自动关闭、消费重试与死信、MQ 断连补发、Redis 回源和全服务重启恢复。该命令会短暂停止/重启 **chilema 项目服务**，使用独立 `audit-*` 账号，保留既有数据；测试毒消息会保留在 `chilema.failed` 供检查。结果写入 `.runtime/verification.json`，不记录密码或会话凭据。不带 `--faults` 时只执行普通交易验收。
 
+故障验收还会实际更换 API 容器地址，验证 Nginx 无需重启即可恢复代理；单独复验使用 `node scripts/verify-proxy-recovery.mjs`。当前工作流在失败时保留指定的服务诊断产物，排查过程见 [CI 重启恢复故障修复](docs/CI重启恢复故障修复.md)。
+
 ## 业务口径
 
 - 人民币整数分；一次结算一家店铺。每个餐品单位计包装费，配送费每单计一次。

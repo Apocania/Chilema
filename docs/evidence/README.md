@@ -9,6 +9,7 @@
 - `compile-verification.json`、`lifecycle-verification.json`：连续编译及管理器中断恢复检查。
 - `*.jpg`：本地应用界面，内容为项目模拟目录和测试账户。
 - `public-readiness.json`、`public-source-smoke.json`：公开仓库准备与干净源码冷启动交易验证。
+- `ci-recovery-verification.json`：CI 恢复故障的旧配置复现与修复后 11 组真实容器验收。
 
 完整 HTML、k6 导出、原始日志和业务快照保留在本机，不随源码公开。重新运行 README 中的验证命令，
 即可在自己的 `.runtime/control` 生成对应报告，并从管理员面板打开。

@@ -42,6 +42,57 @@ const IMAGE_OPTIONS = [
   { value: "lime", label: "果茶" },
 ] as const;
 
+const SPICE_OPTIONS = [
+  { value: "", label: "未声明" },
+  { value: "0", label: "不辣（0 级）" },
+  { value: "1", label: "微辣（1 级）" },
+  { value: "2", label: "中辣（2 级）" },
+  { value: "3", label: "重辣（3 级）" },
+] as const;
+
+const COMMON_INGREDIENTS = [
+  "鸡肉",
+  "牛肉",
+  "大米",
+  "小麦",
+  "鸡蛋",
+  "大豆",
+  "乳制品",
+  "辣椒",
+  "坚果",
+  "葱",
+  "蔬菜",
+] as const;
+
+function formatSpiceLevel(level: number | null | undefined): string {
+  if (level === 0) return "不辣";
+  if (level === 1) return "微辣";
+  if (level === 2) return "中辣";
+  if (level === 3) return "重辣";
+  return "辣度未声明";
+}
+
+function parseIngredientsText(raw: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(/[,，、]/)) {
+    const trimmed = part.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
+function toggleIngredientText(raw: string, term: string): string {
+  const list = parseIngredientsText(raw);
+  const next = list.includes(term)
+    ? list.filter((item) => item !== term)
+    : [...list, term];
+  return next.join("、");
+}
+
 const ORDER_STATE_LABEL: Record<string, string> = {
   PENDING: "待买家付款",
   NOT_STARTED: "待接单",
@@ -180,6 +231,12 @@ function ProductBlock({
   const [description, setDescription] = useState(product.description);
   const [tags, setTags] = useState(product.tags.join(","));
   const [image, setImage] = useState(product.image);
+  const [spiceLevel, setSpiceLevel] = useState(
+    product.spiceLevel == null ? "" : String(product.spiceLevel),
+  );
+  const [ingredientsText, setIngredientsText] = useState(
+    (product.ingredients ?? []).join("、"),
+  );
   const [skuName, setSkuName] = useState("");
   const [skuPriceYuan, setSkuPriceYuan] = useState("20");
   const [skuOnHand, setSkuOnHand] = useState("30");
@@ -190,7 +247,11 @@ function ProductBlock({
     setDescription(product.description);
     setTags(product.tags.join(","));
     setImage(product.image);
+    setSpiceLevel(product.spiceLevel == null ? "" : String(product.spiceLevel));
+    setIngredientsText((product.ingredients ?? []).join("、"));
   }, [product]);
+
+  const parsedIngredients = parseIngredientsText(ingredientsText);
 
   return (
     <section className="merchant-product-block">
@@ -215,6 +276,20 @@ function ProductBlock({
               {product.tags.length > 0 ? ` · ${product.tags.join(" / ")}` : ""} ·{" "}
               {product.description}
             </p>
+            <div className="merchant-dietary-meta">
+              <span
+                className={`merchant-dietary-pill ${product.spiceLevel == null ? "unknown" : ""}`}
+              >
+                {formatSpiceLevel(product.spiceLevel)}
+              </span>
+              <span
+                className={`merchant-dietary-pill ${product.ingredientsKnown ? "" : "unknown"}`}
+              >
+                {product.ingredientsKnown && product.ingredients.length > 0
+                  ? `配料：${product.ingredients.join("、")}`
+                  : "配料未声明"}
+              </span>
+            </div>
           </div>
         </div>
         <div className="merchant-row-actions">
@@ -249,6 +324,9 @@ function ProductBlock({
                     tags: product.tags.join(","),
                     image: product.image,
                     active: !product.active,
+                    spiceLevel: product.spiceLevel,
+                    ingredientsKnown: product.ingredientsKnown,
+                    ingredients: product.ingredients,
                   }),
                 });
               }, `菜品「${product.name}」已${product.active ? "下架" : "上架"}`)
@@ -266,6 +344,7 @@ function ProductBlock({
           onSubmit={(e) => {
             e.preventDefault();
             onMutate(async () => {
+              const items = parseIngredientsText(ingredientsText);
               await api(`/merchant/stores/${storeId}/products/${product.id}`, {
                 method: "PATCH",
                 body: JSON.stringify({
@@ -275,6 +354,9 @@ function ProductBlock({
                   tags: tags.trim(),
                   image,
                   active: product.active,
+                  spiceLevel: spiceLevel === "" ? null : Number(spiceLevel),
+                  ingredientsKnown: items.length > 0,
+                  ingredients: items,
                 }),
               });
               setEditing(false);
@@ -324,6 +406,47 @@ function ProductBlock({
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="merchant-field">
+              <label htmlFor={`prod-spice-${product.id}`}>辣度声明（供 AI 忌口筛选）</label>
+              <select
+                id={`prod-spice-${product.id}`}
+                value={spiceLevel}
+                onChange={(e) => setSpiceLevel(e.target.value)}
+              >
+                {SPICE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="merchant-field full">
+              <label htmlFor={`prod-ing-${product.id}`}>
+                声明配料（顿号或逗号分隔，留空视为未声明）
+              </label>
+              <input
+                id={`prod-ing-${product.id}`}
+                value={ingredientsText}
+                onChange={(e) => setIngredientsText(e.target.value)}
+                placeholder="例如：鸡肉、大米、大豆、蔬菜"
+                maxLength={300}
+              />
+              <div className="merchant-ingredient-chips" role="group" aria-label="常用配料快捷选择">
+                {COMMON_INGREDIENTS.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    className="merchant-ing-chip"
+                    aria-pressed={parsedIngredients.includes(term)}
+                    onClick={() =>
+                      setIngredientsText((prev) => toggleIngredientText(prev, term))
+                    }
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="merchant-field full">
               <label htmlFor={`prod-desc-${product.id}`}>菜品介绍</label>
@@ -488,6 +611,8 @@ export default function MerchantPanel({
   const [npDesc, setNpDesc] = useState("");
   const [npTags, setNpTags] = useState("不辣");
   const [npImage, setNpImage] = useState("rice");
+  const [npSpiceLevel, setNpSpiceLevel] = useState("");
+  const [npIngredients, setNpIngredients] = useState("");
   const [npSkuName, setNpSkuName] = useState("标准份");
   const [npPriceYuan, setNpPriceYuan] = useState("22");
   const [npOnHand, setNpOnHand] = useState("30");
@@ -621,7 +746,8 @@ export default function MerchantPanel({
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
-        p.tags.some((t) => t.toLowerCase().includes(q)),
+        p.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (p.ingredients ?? []).some((item) => item.toLowerCase().includes(q)),
     );
   }, [catalogQuery.data?.products, catalogSearch]);
 
@@ -1073,6 +1199,7 @@ export default function MerchantPanel({
                   return;
                 }
                 void mutate(async () => {
+                  const items = parseIngredientsText(npIngredients);
                   await api(`/merchant/stores/${activeStore.id}/products`, {
                     method: "POST",
                     body: JSON.stringify({
@@ -1085,10 +1212,16 @@ export default function MerchantPanel({
                       skuName: npSkuName.trim(),
                       price: priceFen,
                       onHand: onHandNum,
+                      spiceLevel:
+                        npSpiceLevel === "" ? null : Number(npSpiceLevel),
+                      ingredientsKnown: items.length > 0,
+                      ingredients: items,
                     }),
                   });
                   setNpName("");
                   setNpDesc("");
+                  setNpSpiceLevel("");
+                  setNpIngredients("");
                   setShowNewProduct(false);
                 }, `已上架新菜品「${npName.trim()}」`);
               }}
@@ -1169,6 +1302,51 @@ export default function MerchantPanel({
                     onChange={(e) => setNpOnHand(e.target.value)}
                     required
                   />
+                </div>
+                <div className="merchant-field">
+                  <label htmlFor="np-spice">辣度声明（供 AI 忌口筛选）</label>
+                  <select
+                    id="np-spice"
+                    value={npSpiceLevel}
+                    onChange={(e) => setNpSpiceLevel(e.target.value)}
+                  >
+                    {SPICE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="merchant-field full">
+                  <label htmlFor="np-ingredients">
+                    声明配料（顿号或逗号分隔，留空视为未声明）
+                  </label>
+                  <input
+                    id="np-ingredients"
+                    value={npIngredients}
+                    onChange={(e) => setNpIngredients(e.target.value)}
+                    placeholder="例如：鸡肉、大米、大豆、蔬菜"
+                    maxLength={300}
+                  />
+                  <div
+                    className="merchant-ingredient-chips"
+                    role="group"
+                    aria-label="常用配料快捷选择"
+                  >
+                    {COMMON_INGREDIENTS.map((term) => (
+                      <button
+                        key={term}
+                        type="button"
+                        className="merchant-ing-chip"
+                        aria-pressed={parseIngredientsText(npIngredients).includes(term)}
+                        onClick={() =>
+                          setNpIngredients((prev) => toggleIngredientText(prev, term))
+                        }
+                      >
+                        {term}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div className="merchant-field full">
                   <label htmlFor="np-desc">菜品描述</label>

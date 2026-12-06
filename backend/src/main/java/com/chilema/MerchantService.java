@@ -17,13 +17,15 @@ public class MerchantService implements CatalogManagement {
   private final CatalogService catalog;
   private final FulfillmentService fulfillment;
   private final OrderService orders;
+  private final Json json;
 
   public MerchantService(
-      Db db, CatalogService catalog, FulfillmentService fulfillment, OrderService orders) {
+      Db db, CatalogService catalog, FulfillmentService fulfillment, OrderService orders, Json json) {
     this.db = db;
     this.catalog = catalog;
     this.fulfillment = fulfillment;
     this.orders = orders;
+    this.json = json;
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -79,6 +81,14 @@ public class MerchantService implements CatalogManagement {
                       s(row, "image"),
                       "active",
                       bool(row, "active"),
+                      "spiceLevel",
+                      parseSpiceLevel(row.get("spice_level")),
+                      "ingredientsKnown",
+                      bool(row, "ingredients_known"),
+                      "ingredients",
+                      parseIngredients(row.get("ingredients")),
+                      "attributesVersion",
+                      row.get("attributes_version") == null ? 1L : n(row, "attributes_version"),
                       "skus",
                       new ArrayList<Map<String, Object>>()));
       @SuppressWarnings("unchecked")
@@ -182,6 +192,7 @@ public class MerchantService implements CatalogManagement {
     long productId = db.nextProductId();
     long skuId = db.nextSkuId();
     String tags = normalizeTags(request.tags());
+    var declared = normalizeDeclaredIngredients(request.ingredientsKnown(), request.ingredients());
     db.insertProduct(
         map(
             "id",
@@ -199,7 +210,13 @@ public class MerchantService implements CatalogManagement {
             "image",
             request.image(),
             "active",
-            request.active()));
+            request.active(),
+            "spiceLevel",
+            request.spiceLevel(),
+            "ingredients",
+            declared.jsonValue(),
+            "ingredientsKnown",
+            declared.known()));
     db.insertSku(skuId, productId, request.skuName().trim(), request.price());
     db.insertInventory(skuId, request.onHand());
     db.insertMerchantAudit(
@@ -209,11 +226,12 @@ public class MerchantService implements CatalogManagement {
         "PRODUCT",
         String.valueOf(productId),
         String.format(
-            "新增菜品「%s」及规格「%s」（%s，库存%d）",
+            "新增菜品「%s」及规格「%s」（%s，库存%d%s）",
             request.name().trim(),
             request.skuName().trim(),
             formatFen(request.price()),
-            request.onHand()));
+            request.onHand(),
+            formatDietarySuffix(request.spiceLevel(), declared.known(), declared.items())));
     evictAfterCommit(storeId);
     return map(
         "id",
@@ -232,6 +250,14 @@ public class MerchantService implements CatalogManagement {
         request.image(),
         "active",
         request.active(),
+        "spiceLevel",
+        request.spiceLevel(),
+        "ingredientsKnown",
+        declared.known(),
+        "ingredients",
+        declared.items(),
+        "attributesVersion",
+        1L,
         "skus",
         List.of(
             map(
@@ -260,6 +286,17 @@ public class MerchantService implements CatalogManagement {
     if (product == null || n(product, "store_id") != storeId)
       throw new ApiException(404, "PRODUCT_NOT_FOUND", "本店不存在该菜品");
     String tags = normalizeTags(request.tags());
+    Integer prevSpice = parseSpiceLevel(product.get("spice_level"));
+    boolean prevKnown = bool(product, "ingredients_known");
+    List<String> prevIngredients = parseIngredients(product.get("ingredients"));
+    long prevAttrVersion =
+        product.get("attributes_version") == null ? 1L : n(product, "attributes_version");
+    var declared = normalizeDeclaredIngredients(request.ingredientsKnown(), request.ingredients());
+    boolean attrsChanged =
+        !Objects.equals(prevSpice, request.spiceLevel())
+            || prevKnown != declared.known()
+            || !prevIngredients.equals(declared.items());
+    int attributesBump = attrsChanged ? 1 : 0;
     db.updateProduct(
         map(
             "id",
@@ -277,7 +314,15 @@ public class MerchantService implements CatalogManagement {
             "image",
             request.image(),
             "active",
-            request.active()));
+            request.active(),
+            "spiceLevel",
+            request.spiceLevel(),
+            "ingredients",
+            declared.jsonValue(),
+            "ingredientsKnown",
+            declared.known(),
+            "attributesBump",
+            attributesBump));
     db.insertMerchantAudit(
         userId,
         storeId,
@@ -285,7 +330,12 @@ public class MerchantService implements CatalogManagement {
         "PRODUCT",
         String.valueOf(productId),
         String.format(
-            "更新菜品「%s」（状态=%s）", request.name().trim(), request.active() ? "上架" : "下架"));
+            "更新菜品「%s」（状态=%s%s）",
+            request.name().trim(),
+            request.active() ? "上架" : "下架",
+            attrsChanged
+                ? formatDietarySuffix(request.spiceLevel(), declared.known(), declared.items())
+                : ""));
     evictAfterCommit(storeId);
     return map(
         "id",
@@ -303,7 +353,15 @@ public class MerchantService implements CatalogManagement {
         "image",
         request.image(),
         "active",
-        request.active());
+        request.active(),
+        "spiceLevel",
+        request.spiceLevel(),
+        "ingredientsKnown",
+        declared.known(),
+        "ingredients",
+        declared.items(),
+        "attributesVersion",
+        prevAttrVersion + attributesBump);
   }
 
   @Override
@@ -541,6 +599,65 @@ public class MerchantService implements CatalogManagement {
   private static List<String> parseTags(String raw) {
     if (raw == null || raw.isBlank()) return List.of();
     return Arrays.stream(raw.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+  }
+
+  private record DeclaredIngredients(boolean known, List<String> items, String jsonValue) {}
+
+  private DeclaredIngredients normalizeDeclaredIngredients(
+      Boolean knownFlag, List<String> rawIngredients) {
+    List<String> cleaned =
+        rawIngredients == null
+            ? List.of()
+            : rawIngredients.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
+    if (Boolean.FALSE.equals(knownFlag)) {
+      return new DeclaredIngredients(false, List.of(), null);
+    }
+    if (Boolean.TRUE.equals(knownFlag) && cleaned.isEmpty()) {
+      throw new ApiException(400, "INVALID_INGREDIENTS", "已声明配料时请至少填写一项食材");
+    }
+    boolean known = !cleaned.isEmpty();
+    return new DeclaredIngredients(known, cleaned, known ? json.write(cleaned) : null);
+  }
+
+  private List<String> parseIngredients(Object raw) {
+    if (raw == null) return List.of();
+    if (raw instanceof List<?> list) {
+      return list.stream().map(Object::toString).map(String::trim).filter(s -> !s.isEmpty()).toList();
+    }
+    String text = raw.toString().trim();
+    if (text.isEmpty()) return List.of();
+    @SuppressWarnings("unchecked")
+    var parsed = (List<Object>) json.read("{\"items\":" + text + "}").get("items");
+    if (parsed == null) return List.of();
+    return parsed.stream().map(Object::toString).map(String::trim).filter(s -> !s.isEmpty()).toList();
+  }
+
+  private static Integer parseSpiceLevel(Object raw) {
+    if (raw == null) return null;
+    if (raw instanceof Number num) return num.intValue();
+    String text = raw.toString().trim();
+    return text.isEmpty() ? null : Integer.parseInt(text);
+  }
+
+  private static String formatDietarySuffix(
+      Integer spiceLevel, boolean known, List<String> ingredients) {
+    String spiceText =
+        spiceLevel == null
+            ? "辣度未声明"
+            : switch (spiceLevel) {
+              case 0 -> "不辣";
+              case 1 -> "微辣";
+              case 2 -> "中辣";
+              case 3 -> "重辣";
+              default -> "辣度" + spiceLevel;
+            };
+    String ingText = known ? "配料=" + String.join("、", ingredients) : "配料未声明";
+    return "，" + spiceText + "，" + ingText;
   }
 
   private static String formatFen(long fen) {

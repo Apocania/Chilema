@@ -35,6 +35,10 @@ export type Product = {
   category: string;
   tags: string[];
   image: string;
+  spiceLevel?: number | null;
+  ingredientsKnown?: boolean;
+  ingredients?: string[];
+  attributesVersion?: number;
   skus: Sku[];
 };
 export type CartItem = {
@@ -149,6 +153,10 @@ export type MerchantProduct = {
   tags: string[];
   image: string;
   active: boolean;
+  spiceLevel: number | null;
+  ingredientsKnown: boolean;
+  ingredients: string[];
+  attributesVersion: number;
   skus: MerchantSku[];
 };
 export type MerchantCatalog = {

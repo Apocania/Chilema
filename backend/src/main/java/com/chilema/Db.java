@@ -113,13 +113,18 @@ public interface Db {
   long nextSkuId();
 
   @Insert(
-      "INSERT INTO products(id,store_id,name,description,category,tags,image,active)"
-          + " VALUES(#{id},#{storeId},#{name},#{description},#{category},#{tags},#{image},#{active})")
+      "INSERT INTO products(id,store_id,name,description,category,tags,image,active,"
+          + "spice_level,ingredients,ingredients_known,attributes_version)"
+          + " VALUES(#{id},#{storeId},#{name},#{description},#{category},#{tags},#{image},"
+          + "#{active},#{spiceLevel},#{ingredients},#{ingredientsKnown},1)")
   void insertProduct(Map<String, Object> values);
 
   @Update(
       "UPDATE products SET name=#{name},description=#{description},category=#{category},"
-          + "tags=#{tags},image=#{image},active=#{active} WHERE id=#{id} AND store_id=#{storeId}")
+          + "tags=#{tags},image=#{image},active=#{active},spice_level=#{spiceLevel},"
+          + "ingredients=#{ingredients},ingredients_known=#{ingredientsKnown},"
+          + "attributes_version=attributes_version+#{attributesBump}"
+          + " WHERE id=#{id} AND store_id=#{storeId}")
   int updateProduct(Map<String, Object> values);
 
   @Insert("INSERT INTO skus(id,product_id,name,price,version) VALUES(#{id},#{productId},#{name},#{price},1)")

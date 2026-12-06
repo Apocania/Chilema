@@ -630,6 +630,60 @@
   font-size: 14px;
 }
 
+.merchant-dietary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.merchant-dietary-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #2f5542;
+  background: #edf5ef;
+  border: 1px solid #d7e7dc;
+}
+
+.merchant-dietary-pill.unknown {
+  color: #6b726e;
+  background: #f4f5f3;
+  border-color: #e2e5e0;
+}
+
+.merchant-ingredient-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.merchant-ing-chip {
+  cursor: pointer;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #3c4d44;
+  background: #f6f8f4;
+  border: 1px solid #dce3d8;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.merchant-ing-chip:hover {
+  background: #ebf2ec;
+  border-color: #bfd4c6;
+}
+
+.merchant-ing-chip[aria-pressed="true"] {
+  background: #176b45;
+  border-color: #176b45;
+  color: #fff;
+}
+
 @media (max-width: 780px) {
   .merchant-stats-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));

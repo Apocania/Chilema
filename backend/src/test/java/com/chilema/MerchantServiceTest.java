@@ -5,8 +5,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.json.JsonMapper;
 
 class MerchantServiceTest {
   private Db db;
@@ -21,7 +25,9 @@ class MerchantServiceTest {
     catalog = mock(CatalogService.class);
     fulfillment = mock(FulfillmentService.class);
     orders = mock(OrderService.class);
-    service = new MerchantService(db, catalog, fulfillment, orders);
+    service =
+        new MerchantService(
+            db, catalog, fulfillment, orders, new Json(JsonMapper.builder().build()));
   }
 
   @Test
@@ -148,5 +154,50 @@ class MerchantServiceTest {
     verify(fulfillment, times(1)).merchantAccept("order-1");
     verify(db, times(1))
         .insertMerchantAudit(eq(10L), eq(1L), eq("ORDER_ACCEPT"), eq("ORDER"), eq("order-1"), any());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void productDietaryAttributesValidateKnownFlagAndBumpVersionOnChange() {
+    when(db.ownsStore(10L, 1L)).thenReturn(1);
+    when(db.store(1L)).thenReturn(map("id", 1L));
+    var invalid =
+        new MerchantRequests.CreateProduct(
+            "黑椒鸡排饭", "嫩煎鸡排配米饭", "招牌菜", "不辣", "rice", true, "标准份", 2400, 20, 0, true, List.of());
+    var err = assertThrows(ApiException.class, () -> service.createProduct(10L, 1L, invalid));
+    assertEquals(400, err.status);
+    assertEquals("INVALID_INGREDIENTS", err.code);
+
+    when(db.lockProduct(101L))
+        .thenReturn(
+            map(
+                "id", 101L,
+                "store_id", 1L,
+                "spice_level", 0,
+                "ingredients_known", true,
+                "ingredients", "[\"鸡肉\",\"大米\"]",
+                "attributes_version", 2L));
+
+    var unchanged =
+        new MerchantRequests.UpdateProduct(
+            "照烧鸡腿饭", "招牌饭", "招牌菜", "不辣", "rice", false, 0, true, List.of("鸡肉", "大米"));
+    var resSame = service.updateProduct(10L, 1L, 101L, unchanged);
+    assertEquals(2L, n(resSame, "attributesVersion"));
+
+    var changed =
+        new MerchantRequests.UpdateProduct(
+            "香辣鸡腿饭", "招牌辣饭", "招牌菜", "微辣", "rice", true, 1, true, List.of("鸡肉", "大米", "辣椒"));
+    var resChanged = service.updateProduct(10L, 1L, 101L, changed);
+    assertEquals(3L, n(resChanged, "attributesVersion"));
+    assertEquals(1, resChanged.get("spiceLevel"));
+    assertEquals(true, resChanged.get("ingredientsKnown"));
+    assertEquals(List.of("鸡肉", "大米", "辣椒"), resChanged.get("ingredients"));
+
+    ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+    verify(db, times(2)).updateProduct(captor.capture());
+    assertEquals(0, captor.getAllValues().get(0).get("attributesBump"));
+    assertEquals(1, captor.getAllValues().get(1).get("attributesBump"));
+    assertEquals("[\"鸡肉\",\"大米\",\"辣椒\"]", captor.getAllValues().get(1).get("ingredients"));
+    verify(catalog, times(2)).evictMenu(1L);
   }
 }

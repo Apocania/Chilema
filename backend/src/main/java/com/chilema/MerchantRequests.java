@@ -1,6 +1,7 @@
 package com.chilema;
 
 import jakarta.validation.constraints.*;
+import java.util.List;
 
 public final class MerchantRequests {
   private MerchantRequests() {}
@@ -28,7 +29,10 @@ public final class MerchantRequests {
       boolean active,
       @NotBlank @Size(max = 64) String skuName,
       @Min(1) @Max(1000000) long price,
-      @Min(0) @Max(99999) int onHand) {}
+      @Min(0) @Max(99999) int onHand,
+      @Min(0) @Max(3) Integer spiceLevel,
+      Boolean ingredientsKnown,
+      @Size(max = 30) List<@NotBlank @Size(max = 32) String> ingredients) {}
 
   public record UpdateProduct(
       @NotBlank @Size(max = 100) String name,
@@ -37,7 +41,10 @@ public final class MerchantRequests {
       @Size(max = 200) String tags,
       @NotBlank @Pattern(regexp = "rice|tomato|beef|soup|salad|sandwich|noodle|tea|lime")
           String image,
-      boolean active) {}
+      boolean active,
+      @Min(0) @Max(3) Integer spiceLevel,
+      Boolean ingredientsKnown,
+      @Size(max = 30) List<@NotBlank @Size(max = 32) String> ingredients) {}
 
   public record CreateSku(
       @NotBlank @Size(max = 64) String name,

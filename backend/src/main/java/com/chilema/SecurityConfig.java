@@ -47,12 +47,15 @@ public class SecurityConfig {
       CookieCsrfTokenRepository csrf,
       @Value("${chilema.session-cookie}") String sessionCookie,
       @Value("${chilema.lab.enabled}") boolean labEnabled,
-      @Value("${chilema.lab.token}") String labToken)
+      @Value("${chilema.lab.token}") String labToken,
+      @Value("${chilema.agent.admin-token:}") String agentAdminToken,
+      @Value("${chilema.agent.worker-token:}") String agentWorkerToken)
       throws Exception {
     http.csrf(
             c ->
                 c.csrfTokenRepository(csrf)
-                    .ignoringRequestMatchers("/internal/lab/**")
+                    .ignoringRequestMatchers(
+                        "/internal/lab/**", "/internal/agent-admin/**", "/internal/agent-worker/**")
                     .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                     // Reconstructing authentication from our persisted cookie is not a new login.
                     // The login/logout endpoints explicitly rotate CSRF at the actual boundary.
@@ -60,8 +63,14 @@ public class SecurityConfig {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             a ->
-                a.requestMatchers("/internal/lab/**")
+                a.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC)
+                    .permitAll()
+                    .requestMatchers("/internal/lab/**")
                     .hasAuthority("LAB")
+                    .requestMatchers("/internal/agent-admin/**")
+                    .hasAuthority("AGENT_ADMIN")
+                    .requestMatchers("/internal/agent-worker/**")
+                    .hasAuthority("AGENT_WORKER")
                     .requestMatchers(
                         "/api/v1/auth/csrf",
                         "/api/v1/auth/sessions",
@@ -91,6 +100,23 @@ public class SecurityConfig {
               protected void doFilterInternal(
                   HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                   throws ServletException, IOException {
+                String authority = null;
+                if (request.getRequestURI().startsWith("/internal/agent-admin/")
+                    && secretMatches(agentAdminToken, request.getHeader("X-Agent-Admin")))
+                  authority = "AGENT_ADMIN";
+                if (request.getRequestURI().startsWith("/internal/agent-worker/")
+                    && secretMatches(agentWorkerToken, request.getHeader("X-Agent-Worker")))
+                  authority = "AGENT_WORKER";
+                if (authority != null) {
+                  SecurityContextHolder.getContext()
+                      .setAuthentication(
+                          new UsernamePasswordAuthenticationToken(
+                              "agent-internal",
+                              null,
+                              List.of(new SimpleGrantedAuthority(authority))));
+                  chain.doFilter(request, response);
+                  return;
+                }
                 if (request.getRequestURI().startsWith("/internal/lab/")
                     && labEnabled
                     && !labToken.isBlank()
@@ -129,6 +155,14 @@ public class SecurityConfig {
     if (request.getCookies() != null)
       for (var c : request.getCookies()) if (c.getName().equals(name)) return c.getValue();
     return null;
+  }
+
+  private static boolean secretMatches(String expected, String actual) {
+    return !expected.isBlank()
+        && actual != null
+        && java.security.MessageDigest.isEqual(
+            expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+            actual.getBytes(java.nio.charset.StandardCharsets.UTF_8));
   }
 
   private static void error(HttpServletResponse res, int status, String code, String message)

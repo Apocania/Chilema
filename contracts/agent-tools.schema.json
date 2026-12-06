@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "tools": [
+    {
+      "type": "function",
+      "name": "list_stores",
+      "description": "查询店铺、营业状态、配送包装费和模拟送达时间。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "search_menu",
+      "description": "按菜名或标签搜索真实餐品；query 可为空。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "storeId": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": ["query", "storeId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "get_store_menu",
+      "description": "查看一家店铺的真实菜单和 SKU。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": ["storeId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "list_coupons",
+      "description": "查看本店优惠券及领取状态。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": ["storeId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "claim_coupon",
+      "description": "免费领取优惠券模板；返回用户券 ID，用于报价。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "couponId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": ["couponId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_constraints",
+      "description": "按最新用户消息设置会话预算上限（人民币分），null 表示不限预算；引擎保存版本并使旧未支付方案失效。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "budget": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": ["budget"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "quote_selection",
+      "description": "为同店选餐创建独立草稿并核算全部费用；预算由引擎读取当前会话约束，不修改购物车或扣款。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "skuId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9223372036854775807
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 99
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 160
+                }
+              },
+              "required": ["skuId", "quantity", "note"],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "addressId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "couponId": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": ["items", "addressId", "couponId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "present_order_card",
+      "description": "把本次任务的有效报价展示为卡片；金额从引擎读取，只有用户能支付。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string",
+            "pattern": "[0-9a-f-]{36}"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": ["quoteId", "reason"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "read_order",
+      "description": "查询当前会话关联订单的实际支付与履约状态。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "pattern": "[0-9a-f-]{36}"
+          }
+        },
+        "required": ["orderId"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

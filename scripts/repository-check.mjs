@@ -105,18 +105,18 @@ function main() {
     ),
   ].sort();
   const secrets = [];
+  const collectSecrets = (value) => {
+    if (typeof value === "string") secrets.push(value);
+    else if (value && typeof value === "object")
+      Object.values(value).forEach(collectSecrets);
+  };
   if (process.argv.includes("--local")) {
     for (const file of ["settings.json", "administrator.json"]) {
       try {
-        secrets.push(
-          ...Object.values(
-            JSON.parse(
-              fs.readFileSync(
-                path.join(root, ".runtime/control", file),
-                "utf8",
-              ),
-            ),
-          ).filter((v) => typeof v === "string"),
+        collectSecrets(
+          JSON.parse(
+            fs.readFileSync(path.join(root, ".runtime/control", file), "utf8"),
+          ),
         );
       } catch {}
     }

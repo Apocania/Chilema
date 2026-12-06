@@ -65,7 +65,9 @@ public class LabJournal extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return !request.getRequestURI().startsWith("/api/v1/");
+    String path = request.getRequestURI();
+    // Caching a response body buffers SSE indefinitely and prevents flushes reaching the browser.
+    return !path.startsWith("/api/v1/") || path.matches("/api/v1/agent/conversations/[^/]+/stream");
   }
 
   @Override

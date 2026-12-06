@@ -16,13 +16,19 @@ public class ShopService {
   final Json json;
   private final int quoteTtl;
   private final LabHooks lab;
+  private final CheckoutService checkout;
 
   public ShopService(
-      Db db, Json json, @Value("${chilema.quote-ttl-seconds}") int quoteTtl, LabHooks lab) {
+      Db db,
+      Json json,
+      @Value("${chilema.quote-ttl-seconds}") int quoteTtl,
+      LabHooks lab,
+      CheckoutService checkout) {
     this.db = db;
     this.json = json;
     this.quoteTtl = quoteTtl;
     this.lab = lab;
+    this.checkout = checkout;
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -209,87 +215,8 @@ public class ShopService {
       Long couponId,
       Map<String, Object> address,
       boolean lock) {
-    var lines = db.cartItems(user);
-    require(!lines.isEmpty(), "EMPTY_CART", "先选几道喜欢的菜吧");
-    var store = db.store(n(cart, "store_id"));
-    require(store != null && bool(store, "is_open"), "STORE_CLOSED", "店铺正在休息");
-    List<Map<String, Object>> items = new ArrayList<>();
-    List<Pricing.Line> prices = new ArrayList<>();
-    List<String> versions = new ArrayList<>();
-    for (var line : lines) {
-      var sku = lock ? db.lockSku(n(line, "sku_id")) : line;
-      require(
-          sku != null && bool(sku, "active") && n(sku, "store_id") == n(cart, "store_id"),
-          "NOT_AVAILABLE",
-          "餐品信息已变化");
-      require(
-          n(sku, "available") >= n(line, "quantity"),
-          "OUT_OF_STOCK",
-          s(line, "product_name") + "库存不足");
-      var view = item(line);
-      view.put("price", n(sku, "price"));
-      view.remove("available");
-      items.add(view);
-      prices.add(new Pricing.Line(n(sku, "price"), (int) n(line, "quantity")));
-      versions.add(n(sku, "sku_id") + ":" + n(sku, "version"));
-    }
-    long threshold = 0, discount = 0;
-    if (couponId != null) {
-      var coupon = db.lockCoupon(user, couponId);
-      require(
-          coupon != null
-              && n(coupon, "store_id") == n(cart, "store_id")
-              && "AVAILABLE".equals(s(coupon, "state"))
-              && time(coupon, "expires_at").isAfter(db.now()),
-          "COUPON_INVALID",
-          "优惠券不可用，请重新选择");
-      threshold = n(coupon, "threshold_amount");
-      discount = n(coupon, "discount_amount");
-    }
-    var totals =
-        Pricing.calculate(
-            prices,
-            n(store, "packaging_fee"),
-            n(store, "delivery_fee"),
-            n(store, "discount_threshold"),
-            n(store, "discount_amount"),
-            threshold,
-            discount);
-    require(totals.subtotal() >= n(store, "min_spend"), "MIN_SPEND", "未达到店铺起送金额");
-    if (couponId != null) require(totals.subtotal() >= threshold, "COUPON_THRESHOLD", "未达到优惠券使用门槛");
-    return map(
-        "storeId",
-        n(store, "id"),
-        "storeName",
-        s(store, "name"),
-        "storeVersion",
-        n(store, "version"),
-        "skuVersions",
-        versions,
-        "items",
-        items,
-        "address",
-        address,
-        "fees",
-        map(
-            "subtotal",
-            totals.subtotal(),
-            "packagingFee",
-            totals.packagingFee(),
-            "deliveryFee",
-            totals.deliveryFee(),
-            "storeDiscount",
-            totals.storeDiscount(),
-            "couponDiscount",
-            totals.couponDiscount(),
-            "total",
-            totals.total()),
-        "couponId",
-        couponId,
-        "etaMinutes",
-        n(store, "eta_minutes"),
-        "etaSimulated",
-        true);
+    return checkout.snapshot(
+        user, n(cart, "store_id"), db.cartItems(user), couponId, address, lock);
   }
 
   String fingerprint(Map<String, Object> snapshot) {

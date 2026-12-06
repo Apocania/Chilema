@@ -132,9 +132,9 @@ public interface Db {
   void claim(@Param("userId") long userId, @Param("id") long id);
 
   @Select(
-      "SELECT c.*,t.store_id,t.threshold_amount,t.discount_amount,t.expires_at FROM user_coupons c"
-          + " JOIN coupon_templates t ON t.id=c.template_id WHERE c.id=#{id} AND"
-          + " c.user_id=#{userId} FOR UPDATE")
+      "SELECT c.*,t.store_id,t.name coupon_name,t.threshold_amount,t.discount_amount,t.expires_at"
+          + " FROM user_coupons c JOIN coupon_templates t ON t.id=c.template_id WHERE c.id=#{id}"
+          + " AND c.user_id=#{userId} FOR UPDATE")
   Map<String, Object> lockCoupon(@Param("userId") long userId, @Param("id") long id);
 
   @Update("UPDATE user_coupons SET state=#{state},order_id=#{orderId} WHERE id=#{id}")
@@ -152,9 +152,9 @@ public interface Db {
 
   @Insert(
       "INSERT INTO"
-          + " quotes(id,user_id,store_id,cart_version,address_id,coupon_id,fingerprint,snapshot,expires_at)"
+          + " quotes(id,user_id,store_id,cart_version,address_id,coupon_id,fingerprint,snapshot,expires_at,source_type,source_id,source_version)"
           + " VALUES(#{id},#{userId},#{storeId},#{version},#{addressId},#{couponId},#{fingerprint},#{snapshot},DATE_ADD(UTC_TIMESTAMP(6),INTERVAL"
-          + " #{ttl} SECOND))")
+          + " #{ttl} SECOND),COALESCE(#{sourceType},'CART'),#{sourceId},#{sourceVersion})")
   void quote(Map<String, Object> values);
 
   @Select("SELECT * FROM quotes WHERE id=#{id} AND user_id=#{userId} FOR UPDATE")

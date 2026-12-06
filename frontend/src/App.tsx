@@ -26,6 +26,7 @@ import {
   Wallet,
   X,
   CircleAlert,
+  MessageCircle,
 } from "lucide-react";
 import {
   api,
@@ -50,6 +51,8 @@ import type {
   User,
 } from "./types";
 import { FoodArt } from "./FoodArt";
+import ChatPanel from "./ChatPanel";
+import { Fees } from "./CheckoutFees";
 
 const emptyCart: Cart = { version: 0, storeId: null, items: [] };
 const statusText: Record<string, string> = {
@@ -145,41 +148,6 @@ function Empty({
       <div className="empty-icon">{icon}</div>
       <p>{children}</p>
       {action}
-    </div>
-  );
-}
-function Fees({ snapshot }: { snapshot: Snapshot }) {
-  const f = snapshot.fees;
-  return (
-    <div className="fees">
-      <div>
-        <span>商品金额</span>
-        <span>{money(f.subtotal)}</span>
-      </div>
-      <div>
-        <span>包装费</span>
-        <span>{money(f.packagingFee)}</span>
-      </div>
-      <div>
-        <span>配送费</span>
-        <span>{money(f.deliveryFee)}</span>
-      </div>
-      {f.storeDiscount > 0 && (
-        <div className="discount">
-          <span>店铺满减</span>
-          <span>−{money(f.storeDiscount)}</span>
-        </div>
-      )}
-      {f.couponDiscount > 0 && (
-        <div className="discount">
-          <span>优惠券</span>
-          <span>−{money(f.couponDiscount)}</span>
-        </div>
-      )}
-      <div className="total">
-        <span>应付合计</span>
-        <strong>{money(f.total)}</strong>
-      </div>
     </div>
   );
 }
@@ -279,7 +247,9 @@ function FoodCard({
 
 export default function App() {
   const qc = useQueryClient();
-  const [page, setPage] = useState<"home" | "orders" | "wallet">("home");
+  const [page, setPage] = useState<"home" | "orders" | "wallet" | "chat">(
+    "home",
+  );
   const [storeId, setStoreId] = useState<number | null>(() => {
     const id = Number(new URLSearchParams(location.search).get("labStore"));
     return import.meta.env.VITE_LAB === "true" &&
@@ -464,7 +434,7 @@ export default function App() {
     qc.setQueryData(["cart", user?.id], updated);
     setQuote(null);
   }
-  function go(next: "home" | "orders" | "wallet") {
+  function go(next: "home" | "orders" | "wallet" | "chat") {
     if (next !== "home" && !user) {
       setLogin(true);
       return;
@@ -655,6 +625,13 @@ export default function App() {
               发现好饭
             </button>
             <button
+              className={page === "chat" ? "active" : ""}
+              onClick={() => go("chat")}
+            >
+              <MessageCircle size={17} />
+              选餐助手
+            </button>
+            <button
               className={page === "orders" ? "active" : ""}
               onClick={() => go("orders")}
             >
@@ -706,6 +683,15 @@ export default function App() {
         </div>
       </header>
       <main className="main">
+        {page === "chat" && user && (
+          <ChatPanel
+            key={user.id}
+            user={user}
+            addresses={addresses.data ?? []}
+            onOrder={setOrderId}
+            onChanged={refresh}
+          />
+        )}
         {recovery && user?.id === recovery.userId && (
           <div className="recovery-banner">
             <CircleAlert size={18} />

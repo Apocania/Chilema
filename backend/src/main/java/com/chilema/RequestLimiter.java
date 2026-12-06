@@ -29,4 +29,20 @@ public class RequestLimiter {
       throw new ApiException(503, "LOGIN_UNAVAILABLE", "登录服务暂时不可用，请稍后重试");
     }
   }
+
+  public void agent(long user) {
+    try {
+      Long count =
+          redis.execute(
+              new DefaultRedisScript<>(
+                  "local n=redis.call('incr',KEYS[1]); if n==1 then"
+                      + " redis.call('expire',KEYS[1],60); end; return n",
+                  Long.class),
+              List.of("chilema:agent:" + user));
+      if (count != null && count > 12)
+        throw new ApiException(429, "AGENT_RATE_LIMITED", "请求较多，请稍后再让助手选餐");
+    } catch (DataAccessException e) {
+      throw new ApiException(503, "AGENT_UNAVAILABLE", "选餐助手暂时不可用，仍可手动选餐和支付已有卡片");
+    }
+  }
 }

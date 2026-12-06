@@ -76,6 +76,12 @@ export type Snapshot = {
   address: Address;
   fees: Fees;
   couponId: number | null;
+  appliedCoupon?: {
+    id: number;
+    name: string;
+    threshold: number;
+    discount: number;
+  } | null;
   etaMinutes: number;
   etaSimulated: boolean;
 };

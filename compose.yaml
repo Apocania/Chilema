@@ -50,7 +50,9 @@ services:
       retries: 30
     restart: unless-stopped
   api:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       DB_URL: jdbc:mysql://mysql:3306/chilema?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=UTF-8
       DB_PASSWORD: ${DB_PASSWORD:-chilema-local}
@@ -63,11 +65,25 @@ services:
       ORDER_TTL_SECONDS: ${ORDER_TTL_SECONDS:-900}
       ACCEPTANCE_DELAY_SECONDS: ${ACCEPTANCE_DELAY_SECONDS:-30}
       FULFILLMENT_STEP_SECONDS: ${FULFILLMENT_STEP_SECONDS:-20}
+      AGENT_ADMIN_TOKEN: ${AGENT_ADMIN_TOKEN:-}
+      AGENT_WORKER_TOKEN: ${AGENT_WORKER_TOKEN:-}
+      AGENT_SERVICE_URL: http://agent:18100
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
     ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+  agent:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    ports: ["127.0.0.1:18100:18100"]
+    environment:
+      AGENT_API_URL: http://api:8080
+      AGENT_WORKER_TOKEN: ${AGENT_WORKER_TOKEN:-}
+      AGENT_ADMIN_TOKEN: ${AGENT_ADMIN_TOKEN:-}
+    depends_on: [api]
     restart: unless-stopped
   web:
     build: ./frontend

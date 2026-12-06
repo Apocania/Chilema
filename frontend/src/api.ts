@@ -4,6 +4,7 @@ export class ApiError extends Error {
     message: string,
     public status = 0,
     public uncertain = false,
+    public details: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -65,7 +66,11 @@ export async function api<T>(
     );
   }
   if (!response.ok) {
-    let value: { code?: string; message?: string } = {};
+    let value: {
+      code?: string;
+      message?: string;
+      details?: Record<string, unknown>;
+    } = {};
     try {
       value = await response.json();
     } catch {}
@@ -75,6 +80,7 @@ export async function api<T>(
       value.message ?? "服务暂时不可用，请稍后重试",
       response.status,
       mutation && response.status >= 500,
+      value.details ?? {},
     );
   }
   if (

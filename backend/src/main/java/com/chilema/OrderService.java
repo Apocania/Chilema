@@ -41,6 +41,7 @@ public class OrderService {
     var existing = db.orderByQuote(user, request.quoteId());
     if (existing != null) return save(user, "PLACE_ORDER", key, payload, view(existing));
     require(time(quote, "expires_at").isAfter(db.now()), "QUOTE_EXPIRED", "报价已过期，请重新确认费用");
+    require("CART".equals(s(quote, "source_type")), "USE_CARD_CHECKOUT", "请从原会话卡片确认付款");
     var cart = db.lockCart(user);
     require(
         n(cart, "version") == request.cartVersion()
@@ -54,6 +55,18 @@ public class OrderService {
         shop.fingerprint(snapshot).equals(s(quote, "fingerprint")),
         "PRICE_CHANGED",
         "餐品或费用已变化，请重新获取报价");
+    return save(user, "PLACE_ORDER", key, payload, createQuoted(user, quote, snapshot));
+  }
+
+  /** Called only inside the manual-order or card-checkout transaction. */
+  Map<String, Object> createQuoted(
+      long user, Map<String, Object> quote, Map<String, Object> snapshot) {
+    require(time(quote, "expires_at").isAfter(db.now()), "QUOTE_EXPIRED", "报价已过期，请重新确认费用");
+    require(
+        shop.fingerprint(snapshot).equals(s(quote, "fingerprint")),
+        "PRICE_CHANGED",
+        "餐品或费用已变化，请重新获取报价");
+    Long coupon = quote.get("coupon_id") == null ? null : n(quote, "coupon_id");
     String orderId = id();
     long total = n(fees(snapshot), "total");
     db.order(
@@ -63,9 +76,9 @@ public class OrderService {
             "userId",
             user,
             "storeId",
-            n(cart, "store_id"),
+            n(quote, "store_id"),
             "quoteId",
-            request.quoteId(),
+            s(quote, "id"),
             "total",
             total,
             "snapshot",
@@ -82,16 +95,30 @@ public class OrderService {
     }
     if (coupon != null) db.couponState(coupon, "HELD", orderId);
     lab.orderCreated(user, orderId);
-    db.clearCart(user);
-    db.bumpCart(user, null);
+    if ("CART".equals(s(quote, "source_type"))) {
+      db.clearCart(user);
+      db.bumpCart(user, null);
+    }
     db.historyEvent(orderId, "PENDING_PAYMENT", "订单已提交，等待付款");
     event(orderId, "order.created");
     shop.record(
         user,
         "ORDER_CREATED",
         null,
-        map("orderId", orderId, "total", total, "scene", "checkout", "userConfirmed", true));
-    return save(user, "PLACE_ORDER", key, payload, view(db.orderById(orderId)));
+        map(
+            "orderId",
+            orderId,
+            "total",
+            total,
+            "scene",
+            "checkout",
+            "userConfirmed",
+            true,
+            "sourceType",
+            s(quote, "source_type"),
+            "sourceId",
+            s(quote, "source_id")));
+    return view(db.orderById(orderId));
   }
 
   @Transactional(rollbackFor = Exception.class)

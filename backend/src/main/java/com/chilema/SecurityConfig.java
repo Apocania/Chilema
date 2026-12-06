@@ -24,7 +24,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 public class SecurityConfig {
-  public record User(long id, String username, String displayName) {}
+  public record User(
+      long id, String username, String displayName, String role, List<Long> merchantStoreIds) {
+    public User(long id, String username, String displayName) {
+      this(id, username, displayName, "CONSUMER", List.of());
+    }
+  }
 
   @Bean
   PasswordEncoder passwordEncoder() {
@@ -71,6 +76,8 @@ public class SecurityConfig {
                     .hasAuthority("AGENT_ADMIN")
                     .requestMatchers("/internal/agent-worker/**")
                     .hasAuthority("AGENT_WORKER")
+                    .requestMatchers("/api/v1/merchant/**")
+                    .hasRole("MERCHANT")
                     .requestMatchers(
                         "/api/v1/auth/csrf",
                         "/api/v1/auth/sessions",
@@ -135,13 +142,28 @@ public class SecurityConfig {
                 if (token != null && token.length() < 200) {
                   var u = db.sessionUser(hash(token));
                   if (u != null) {
-                    request.setAttribute("chilema.userId", n(u, "id"));
+                    long userId = n(u, "id");
+                    String role = u.get("role") == null ? "CONSUMER" : s(u, "role");
+                    List<Long> storeIds =
+                        "MERCHANT".equals(role) ? db.merchantStoreIds(userId) : List.of();
+                    List<SimpleGrantedAuthority> authorities =
+                        "MERCHANT".equals(role)
+                            ? List.of(
+                                new SimpleGrantedAuthority("ROLE_MERCHANT"),
+                                new SimpleGrantedAuthority("ROLE_CONSUMER"))
+                            : List.of(new SimpleGrantedAuthority("ROLE_CONSUMER"));
+                    request.setAttribute("chilema.userId", userId);
                     SecurityContextHolder.getContext()
                         .setAuthentication(
                             new UsernamePasswordAuthenticationToken(
-                                new User(n(u, "id"), s(u, "username"), s(u, "display_name")),
+                                new User(
+                                    userId,
+                                    s(u, "username"),
+                                    s(u, "display_name"),
+                                    role,
+                                    storeIds),
                                 null,
-                                List.of()));
+                                authorities));
                   }
                 }
                 chain.doFilter(request, response);

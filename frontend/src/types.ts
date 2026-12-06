@@ -1,4 +1,10 @@
-export type User = { id: number; username: string; displayName: string };
+export type User = {
+  id: number;
+  username: string;
+  displayName: string;
+  role?: "CONSUMER" | "MERCHANT";
+  merchantStoreIds?: number[];
+};
 export type Store = {
   id: number;
   name: string;
@@ -12,6 +18,8 @@ export type Store = {
   discountThreshold: number;
   discountAmount: number;
   etaMinutes: number;
+  fulfillmentMode?: "SIMULATED" | "MERCHANT";
+  version?: number;
 };
 export type Sku = {
   id: number;
@@ -110,5 +118,50 @@ export type Ledger = {
   orderId: string;
   amount: number;
   balanceAfter: number;
+  createdAt: string;
+};
+export type MerchantStoreStats = {
+  pendingAccept: number;
+  inProgress: number;
+  paidOrders: number;
+  paidRevenue: number;
+};
+export type MerchantStore = Store & {
+  fulfillmentMode: "SIMULATED" | "MERCHANT";
+  version: number;
+  stats: MerchantStoreStats;
+};
+export type MerchantSku = {
+  id: number;
+  name: string;
+  price: number;
+  version: number;
+  onHand: number;
+  reserved: number;
+  available: number;
+};
+export type MerchantProduct = {
+  id: number;
+  storeId: number;
+  name: string;
+  description: string;
+  category: string;
+  tags: string[];
+  image: string;
+  active: boolean;
+  skus: MerchantSku[];
+};
+export type MerchantCatalog = {
+  store: Store & { fulfillmentMode: "SIMULATED" | "MERCHANT"; version: number };
+  products: MerchantProduct[];
+};
+export type MerchantAuditLog = {
+  id: number;
+  username: string;
+  displayName: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
   createdAt: string;
 };

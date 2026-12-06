@@ -103,8 +103,19 @@ public class ApiController {
             .maxAge(Duration.ofDays(7))
             .build()
             .toString());
+    String role = row.get("role") == null ? "CONSUMER" : s(row, "role");
+    List<Long> storeIds = "MERCHANT".equals(role) ? db.merchantStoreIds(n(row, "id")) : List.of();
     return map(
-        "id", n(row, "id"), "username", s(row, "username"), "displayName", s(row, "display_name"));
+        "id",
+        n(row, "id"),
+        "username",
+        s(row, "username"),
+        "displayName",
+        s(row, "display_name"),
+        "role",
+        role,
+        "merchantStoreIds",
+        storeIds);
   }
 
   @GetMapping("/auth/session")

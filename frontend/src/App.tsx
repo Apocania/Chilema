@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -21,6 +23,7 @@ import {
   Receipt,
   Search,
   ShoppingBag,
+  Store as StoreIcon,
   Truck,
   Utensils,
   Wallet,
@@ -54,6 +57,8 @@ import { FoodArt } from "./FoodArt";
 import ChatPanel from "./ChatPanel";
 import { Fees } from "./CheckoutFees";
 import ProfilePanel from "./ProfilePanel";
+
+const MerchantPanel = lazy(() => import("./MerchantPanel"));
 
 const emptyCart: Cart = { version: 0, storeId: null, items: [] };
 const statusText: Record<string, string> = {
@@ -249,7 +254,7 @@ function FoodCard({
 export default function App() {
   const qc = useQueryClient();
   const [page, setPage] = useState<
-    "home" | "orders" | "wallet" | "chat" | "profile"
+    "home" | "orders" | "wallet" | "chat" | "profile" | "merchant"
   >("home");
   const [storeId, setStoreId] = useState<number | null>(() => {
     const id = Number(new URLSearchParams(location.search).get("labStore"));
@@ -360,9 +365,16 @@ export default function App() {
   }, [notice]);
   const refresh = async () => {
     await Promise.all(
-      ["cart", "wallet", "ledger", "orders", "order", "coupons", "menu"].map(
-        (key) => qc.invalidateQueries({ queryKey: [key] }),
-      ),
+      [
+        "stores",
+        "cart",
+        "wallet",
+        "ledger",
+        "orders",
+        "order",
+        "coupons",
+        "menu",
+      ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
     );
     setRecovery(pendingOperation());
   };
@@ -435,9 +447,15 @@ export default function App() {
     qc.setQueryData(["cart", user?.id], updated);
     setQuote(null);
   }
-  function go(next: "home" | "orders" | "wallet" | "chat" | "profile") {
+  function go(
+    next: "home" | "orders" | "wallet" | "chat" | "profile" | "merchant",
+  ) {
     if (next !== "home" && !user) {
       setLogin(true);
+      return;
+    }
+    if (next === "merchant" && user?.role !== "MERCHANT") {
+      setNotice("仅商家账号可进入商家工作台");
       return;
     }
     setPage(next);
@@ -653,6 +671,15 @@ export default function App() {
               <Leaf size={17} />
               我的偏好
             </button>
+            {user?.role === "MERCHANT" && (
+              <button
+                className={page === "merchant" ? "active" : ""}
+                onClick={() => go("merchant")}
+              >
+                <StoreIcon size={17} />
+                商家工作台
+              </button>
+            )}
           </nav>
           <button
             className="cart-toggle icon-button"
@@ -693,6 +720,22 @@ export default function App() {
       <main className="main">
         {page === "profile" && user && (
           <ProfilePanel key={user.id} user={user} onOrder={setOrderId} />
+        )}
+        {page === "merchant" && user?.role === "MERCHANT" && (
+          <Suspense
+            fallback={
+              <Empty icon={<LoaderCircle className="spin" />}>
+                正在加载商家工作台
+              </Empty>
+            }
+          >
+            <MerchantPanel
+              key={user.id}
+              user={user}
+              onStoreChanged={refresh}
+              onNotice={setNotice}
+            />
+          </Suspense>
         )}
         {page === "chat" && user && (
           <ChatPanel
@@ -1177,6 +1220,10 @@ export default function App() {
                 });
                 qc.setQueryData(["me"], value);
                 setLogin(false);
+                if (value.role === "MERCHANT") {
+                  setPage("merchant");
+                  setStoreId(null);
+                }
                 await qc.invalidateQueries();
               });
             }}
@@ -1217,6 +1264,27 @@ export default function App() {
             <br />
             默认密码 chilema123 · 每个账号独立拥有模拟钱包
           </p>
+          <div className="demo-merchant-quick">
+            <span>商家演示：</span>
+            <button
+              type="button"
+              onClick={() => {
+                setUsername("merchant1");
+                setPassword("chilema123");
+              }}
+            >
+              merchant1（一碗好饭）
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUsername("merchant2");
+                setPassword("chilema123");
+              }}
+            >
+              merchant2（青禾轻食）
+            </button>
+          </div>
         </Dialog>
       )}
       {product && (
@@ -1613,7 +1681,10 @@ export default function App() {
                       已通过模拟钱包支付
                       <small>
                         <Truck size={14} />
-                        履约进度由模拟事件推动
+                        {stores.data?.find((s) => s.id === order.storeId)
+                          ?.fulfillmentMode === "MERCHANT"
+                          ? "由商家接单备餐，模拟骑手配送"
+                          : "履约进度由模拟事件推动"}
                       </small>
                     </p>
                   </div>

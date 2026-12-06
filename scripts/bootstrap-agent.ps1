@@ -8,6 +8,7 @@ if (-not (Test-Path -LiteralPath $taskPython)) {
 }
 & $taskPython -m pip install -r (Join-Path $taskRoot 'agent\requirements.lock')
 if ($LASTEXITCODE -ne 0) { throw 'Agent 依赖安装失败' }
-& $taskPython -c 'import fastapi, pydantic, httpx, uvicorn; print("Agent dependencies ready")'
+& $taskPython -c 'import fastapi, pydantic, httpx, uvicorn; from langgraph.graph import StateGraph; print("Agent dependencies ready")'
+if ($LASTEXITCODE -ne 0) { throw 'Agent 依赖校验失败' }
 & node (Join-Path $taskRoot 'scripts\prepare-agent-env.mjs')
 if ($LASTEXITCODE -ne 0) { throw 'Agent 运行密钥初始化失败' }

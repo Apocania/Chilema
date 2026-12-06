@@ -12,15 +12,21 @@ public class AgentStore {
   private final JdbcTemplate jdbc;
   private final Json json;
   private final Db db;
+  private final PersonalizationStore profiles;
 
-  public AgentStore(JdbcTemplate jdbc, Json json, Db db) {
+  public AgentStore(JdbcTemplate jdbc, Json json, Db db, PersonalizationStore profiles) {
     this.jdbc = jdbc;
     this.json = json;
     this.db = db;
+    this.profiles = profiles;
   }
 
   public JdbcTemplate jdbc() {
     return jdbc;
+  }
+
+  long profileRevision(long user) {
+    return n(profiles.state(user, false), "control_revision");
   }
 
   Map<String, Object> one(String sql, Object... args) {
@@ -58,6 +64,11 @@ public class AgentStore {
         "任务已停止或由新的执行器接手");
     var conversation = conversation(n(row, "user_id"), s(row, "conversation_id"));
     require(
+        n(row, "profile_revision")
+            == n(profiles.state(n(row, "user_id"), false), "control_revision"),
+        "PROFILE_CHANGED",
+        "偏好已更新，请按新偏好重新发起推荐");
+    require(
         n(conversation, "revision") == n(row, "conversation_revision"),
         "RUN_SUPERSEDED",
         "用户已发出新的请求");
@@ -66,8 +77,13 @@ public class AgentStore {
 
   Map<String, Object> constraints(String conversation) {
     var row =
-        one("SELECT budget,constraints_version FROM agent_conversations WHERE id=?", conversation);
-    return map("budget", row.get("budget"), "version", n(row, "constraints_version"));
+        one(
+            "SELECT budget,constraints_version,meal_constraints FROM agent_conversations WHERE"
+                + " id=?",
+            conversation);
+    var result = map("budget", row.get("budget"), "version", n(row, "constraints_version"));
+    if (row.get("meal_constraints") != null) result.putAll(json.read(s(row, "meal_constraints")));
+    return result;
   }
 
   void timeout(Map<String, Object> run) {

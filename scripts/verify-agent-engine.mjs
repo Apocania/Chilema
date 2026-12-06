@@ -67,6 +67,8 @@ const server = http.createServer(async (req, res) => {
         ?.coupons.find((c) => c.storeId === fixture.storeId)?.userCouponId ??
       null;
     const stages = [
+      ["load_skill", { skillId: "meal-selection", purpose: "核对本轮选餐步骤" }],
+      ["load_skill", { skillId: "coupon-selection", purpose: "核对当前优惠" }],
       ["set_constraints", { budget: changed ? 5000 : 3000 }],
       ["get_store_menu", { storeId: fixture.storeId }],
       ["list_coupons", { storeId: fixture.storeId }],

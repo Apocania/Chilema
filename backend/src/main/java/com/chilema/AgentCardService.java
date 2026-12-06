@@ -16,6 +16,7 @@ public class AgentCardService {
   private final CheckoutService checkout;
   private final OrderService orders;
   private final int ttl;
+  private final PreferenceResolutionService preferences;
 
   public AgentCardService(
       Db db,
@@ -23,12 +24,14 @@ public class AgentCardService {
       AgentStore store,
       CheckoutService checkout,
       OrderService orders,
+      PreferenceResolutionService preferences,
       @Value("${chilema.quote-ttl-seconds}") int ttl) {
     this.db = db;
     this.json = json;
     this.store = store;
     this.checkout = checkout;
     this.orders = orders;
+    this.preferences = preferences;
     this.ttl = ttl;
   }
 
@@ -77,6 +80,10 @@ public class AgentCardService {
   Map<String, Object> quoteDraft(
       long user, String draftId, long version, Map<String, Object> selection, Long budget) {
     var snapshot = snapshot(user, selection);
+    var draft =
+        store.one(
+            "SELECT conversation_id FROM agent_drafts WHERE id=? AND user_id=?", draftId, user);
+    validateConstraints(user, s(draft, "conversation_id"), snapshot);
     @SuppressWarnings("unchecked")
     var fees = (Map<String, Object>) snapshot.get("fees");
     require(
@@ -146,6 +153,7 @@ public class AgentCardService {
         "CONSTRAINTS_CHANGED",
         "预算约束已更新，请重新报价");
     require(time(quote, "expires_at").isAfter(db.now()), "QUOTE_EXPIRED", "报价已过期，请重新核价");
+    validateConstraints(user, s(run, "conversation_id"), json.read(s(quote, "snapshot")));
     var previous = store.one("SELECT id FROM agent_cards WHERE quote_id=?", input.quoteId());
     if (previous != null) return map("cardId", s(previous, "id"), "message", "该报价卡片已在会话中展示");
     store
@@ -158,15 +166,17 @@ public class AgentCardService {
     store
         .jdbc()
         .update(
-            "INSERT INTO agent_cards(id,conversation_id,run_id,user_id,draft_id,quote_id,reason)"
-                + " VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO"
+                + " agent_cards(id,conversation_id,run_id,user_id,draft_id,quote_id,reason,profile_revision)"
+                + " VALUES(?,?,?,?,?,?,?,?)",
             cardId,
             s(run, "conversation_id"),
             s(run, "id"),
             user,
             s(draft, "id"),
             input.quoteId(),
-            input.reason());
+            input.reason(),
+            n(run, "profile_revision"));
     var card = view(user, cardId);
     store.event(s(run, "conversation_id"), s(run, "id"), "card.upsert", map("card", card));
     return map("cardId", cardId, "status", "QUOTED", "message", "选餐卡片已在会话中展示，等待用户确认支付");
@@ -257,6 +267,37 @@ public class AgentCardService {
                 + " WHERE id=?",
             input.budget(),
             conversation);
+    supersede(run);
+    return store.constraints(conversation);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> mealConstraints(Map<String, Object> run, Map<String, Object> input) {
+    String conversation = s(run, "conversation_id");
+    var normalized = preferences.normalize(input);
+    var old =
+        store.one("SELECT meal_constraints FROM agent_conversations WHERE id=?", conversation);
+    if (old.get("meal_constraints") != null
+        && json.canonical(json.read(s(old, "meal_constraints"))).equals(json.canonical(normalized)))
+      return store.constraints(conversation);
+    store
+        .jdbc()
+        .update(
+            "UPDATE agent_conversations SET"
+                + " meal_constraints=?,constraints_version=constraints_version+1 WHERE id=?",
+            json.write(normalized),
+            conversation);
+    supersede(run);
+    return store.constraints(conversation);
+  }
+
+  public void validateConstraints(long user, String conversation, Map<String, Object> snapshot) {
+    store.conversation(user, conversation);
+    preferences.validate(snapshot, preferences.resolve(user, store.constraints(conversation)));
+  }
+
+  private void supersede(Map<String, Object> run) {
+    String conversation = s(run, "conversation_id");
     var outdated =
         store
             .jdbc()
@@ -277,7 +318,6 @@ public class AgentCardService {
           map("card", view(n(run, "user_id"), s(card, "id"))));
     var current = store.constraints(conversation);
     store.event(conversation, s(run, "id"), "constraints.updated", current);
-    return current;
   }
 
   /** Bounded historical references for follow-up requests, without recipient or street details. */
@@ -285,7 +325,7 @@ public class AgentCardService {
     return store
         .jdbc()
         .queryForList(
-            "SELECT id FROM agent_cards WHERE conversation_id=? AND user_id=?"
+            "SELECT id,profile_revision FROM agent_cards WHERE conversation_id=? AND user_id=?"
                 + " ORDER BY created_at DESC LIMIT 5",
             conversation,
             user)
@@ -294,6 +334,7 @@ public class AgentCardService {
             row -> {
               var card = view(user, s(row, "id"));
               var snapshot = json.read(json.write(card.get("snapshot")));
+              boolean sameProfile = n(row, "profile_revision") == store.profileRevision(user);
               snapshot.remove("address");
               snapshot.remove("skuVersions");
               snapshot.remove("storeVersion");
@@ -303,7 +344,7 @@ public class AgentCardService {
                   "cardId", card.get("cardId"),
                   "status", card.get("status"),
                   "expiresAt", card.get("expiresAt"),
-                  "selection", snapshot,
+                  "selection", sameProfile ? snapshot : null,
                   "orderId", card.get("orderId"),
                   "paymentState", order == null ? null : order.get("paymentState"),
                   "fulfillmentState", order == null ? null : order.get("fulfillmentState"));

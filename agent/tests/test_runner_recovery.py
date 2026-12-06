@@ -24,6 +24,7 @@ class SavedStepRecoveryTest(unittest.IsolatedAsyncioTestCase):
                 if len(self.steps)==1: raise JavaFailure(503,{"code":"BUSINESS_UNAVAILABLE","retryable":True})
                 return {"stepId":step,"outcome":"SUCCEEDED","result":{"cardId":"existing-card"},"toolCount":1,"cardReady":True}
             async def request(self,path,body):
+                if path.endswith("/context"): return {"profileRevision":0,"constraints":{}}
                 if path.endswith("/checkpoint"): self.saved.append(copy.deepcopy(body))
                 if path.endswith("/finish"): self.finished=body
                 return {}
@@ -62,6 +63,7 @@ class SavedStepRecoveryTest(unittest.IsolatedAsyncioTestCase):
                 self.steps.append((run_id, lease, step, name, arguments))
                 return {"stepId":step,"outcome":"SUCCEEDED","result":{"stores":[]},"toolCount":1,"cardReady":False}
             async def request(self, path, body):
+                if path.endswith("/context"): return {"profileRevision":0,"constraints":{}}
                 if path.endswith("/checkpoint"):
                     self.saved.append(body.copy())
                 elif path.endswith("/finish"):

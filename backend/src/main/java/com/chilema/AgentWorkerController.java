@@ -10,12 +10,22 @@ public class AgentWorkerController {
   private final AgentRunService runs;
   private final AgentToolService tools;
   private final AgentEventStreams streams;
+  private final AgentContextService context;
 
   public AgentWorkerController(
-      AgentRunService runs, AgentToolService tools, AgentEventStreams streams) {
+      AgentRunService runs,
+      AgentToolService tools,
+      AgentEventStreams streams,
+      AgentContextService context) {
     this.runs = runs;
     this.tools = tools;
     this.streams = streams;
+    this.context = context;
+  }
+
+  @PostMapping("/runs/{id}/context")
+  Object context(@PathVariable String id, @Valid @RequestBody AgentRequests.Lease lease) {
+    return context.current(id, lease.leaseVersion());
   }
 
   @PostMapping("/claim")

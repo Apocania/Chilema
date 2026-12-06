@@ -21,6 +21,11 @@ public class AgentToolService {
   private final ModelSettingsService models;
   private final AgentToolContract contract;
   private final TransactionTemplate transactions;
+  private final MemoryService memories;
+  private final RecommendationService recommendations;
+  private final PreferenceResolutionService preferences;
+  private final SkillRegistry skills;
+  private final PreferenceProposalService proposals;
 
   public AgentToolService(
       AgentStore store,
@@ -32,7 +37,12 @@ public class AgentToolService {
       AgentCardService cards,
       ModelSettingsService models,
       AgentToolContract contract,
-      TransactionTemplate transactions) {
+      TransactionTemplate transactions,
+      MemoryService memories,
+      RecommendationService recommendations,
+      PreferenceResolutionService preferences,
+      SkillRegistry skills,
+      PreferenceProposalService proposals) {
     this.store = store;
     this.db = db;
     this.json = json;
@@ -43,6 +53,11 @@ public class AgentToolService {
     this.models = models;
     this.contract = contract;
     this.transactions = transactions;
+    this.memories = memories;
+    this.recommendations = recommendations;
+    this.preferences = preferences;
+    this.skills = skills;
+    this.proposals = proposals;
   }
 
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -88,6 +103,7 @@ public class AgentToolService {
                   "RUN_NO_LONGER_ACTIVE",
                   "RUN_SUPERSEDED",
                   "RUN_TIMEOUT",
+                  "SKILL_VERSION_CHANGED",
                   "TOOL_CONFLICT",
                   "RUN_LIMIT")
               .contains(error.code)) throw error;
@@ -109,7 +125,9 @@ public class AgentToolService {
   private Map<String, Object> lockRun(String id, long lease) {
     var before = store.run(id);
     db.lockUser(n(before, "user_id"));
-    return store.activeRun(id, lease);
+    var run = store.activeRun(id, lease);
+    skills.checkStable(id);
+    return run;
   }
 
   private String fingerprint(AgentRequests.Tool request) {
@@ -167,10 +185,62 @@ public class AgentToolService {
           catalog.menu(a.get("storeId") == null ? null : positive(a, "storeId"), s(a, "query"));
       case "get_store_menu" -> catalog.menu(positive(a, "storeId"), "");
       case "list_coupons" -> map("coupons", shop.coupons(user, positive(a, "storeId")));
-      case "claim_coupon" -> map("coupons", shop.claim(user, positive(a, "couponId")));
+      case "claim_coupon" -> {
+        skills.require(run, "coupon-selection");
+        yield map("coupons", shop.claim(user, positive(a, "couponId")));
+      }
+      case "load_skill" -> skills.load(run, s(a, "skillId"), s(a, "purpose"));
+      case "propose_preference" -> proposals.propose(run, a);
       case "set_constraints" ->
           cards.constraints(run, validated(a, AgentRequests.Constraints.class));
+      case "set_meal_constraints" -> cards.mealConstraints(run, a);
+      case "read_relevant_memory" -> {
+        String scene =
+            Objects.toString(
+                a.get("scene"),
+                s(
+                    preferences.resolve(user, store.constraints(s(run, "conversation_id"))),
+                    "mealPeriod"));
+        var matches = memories.recall(user, scene, s(a, "query"), s(a, "kind"));
+        store.event(
+            s(run, "conversation_id"),
+            s(run, "id"),
+            "memory.recalled",
+            map("memories", matches, "profileRevision", n(run, "profile_revision")));
+        yield map("memories", matches, "profileRevision", n(run, "profile_revision"));
+      }
+      case "recommend_menu" -> {
+        skills.require(run, "meal-selection");
+        @SuppressWarnings("unchecked")
+        var ids = (List<String>) a.get("memoryIds");
+        var result =
+            recommendations.recommend(
+                user,
+                store.constraints(s(run, "conversation_id")),
+                s(a, "query"),
+                (int) n(a, "limit"),
+                ids);
+        store.event(
+            s(run, "conversation_id"),
+            s(run, "id"),
+            "recommendation.generated",
+            map(
+                "profileRevision",
+                n(run, "profile_revision"),
+                "appliedMemoryIds",
+                result.get("appliedMemoryIds"),
+                "rulesVersion",
+                result.get("rulesVersion"),
+                "effectiveQuery",
+                result.get("effectiveQuery"),
+                "candidateIds",
+                ((List<?>) result.get("candidates"))
+                    .stream().map(c -> ((Map<?, ?>) c).get("skuId")).toList()));
+        yield result;
+      }
       case "quote_selection" -> {
+        skills.require(run, "meal-selection");
+        if (a.get("couponId") != null) skills.require(run, "coupon-selection");
         var selection = validated(a, AgentRequests.Selection.class);
         var constraints = store.constraints(s(run, "conversation_id"));
         Long budget = constraints.get("budget") == null ? null : n(constraints, "budget");
@@ -179,7 +249,10 @@ public class AgentToolService {
             new AgentRequests.Selection(
                 selection.items(), selection.addressId(), selection.couponId(), budget));
       }
-      case "present_order_card" -> cards.present(run, validated(a, AgentRequests.Present.class));
+      case "present_order_card" -> {
+        skills.require(run, "meal-selection");
+        yield cards.present(run, validated(a, AgentRequests.Present.class));
+      }
       case "read_order" -> {
         String order = s(a, "orderId");
         if (store.one(

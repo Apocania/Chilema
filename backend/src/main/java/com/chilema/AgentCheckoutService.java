@@ -42,6 +42,10 @@ public class AgentCheckoutService {
       result = orders.get(user, s(card, "order_id"));
     } else {
       require("QUOTED".equals(s(card, "state")), "CARD_SUPERSEDED", "该卡片已有新方案，请使用最新卡片");
+      require(
+          n(card, "profile_revision") == store.profileRevision(user),
+          "PROFILE_CHANGED",
+          "偏好已变化，请重新准备方案");
       require(n(card, "revision") == revision, "CARD_CHANGED", "卡片已更新，请核对新方案后再次确认");
       var draft =
           store.one(
@@ -59,6 +63,7 @@ public class AgentCheckoutService {
           "选餐方案已变化，请重新核对");
       require(time(quote, "expires_at").isAfter(db.now()), "QUOTE_EXPIRED", "报价已过期，请重新核价并确认");
       var snapshot = cards.snapshot(user, json.read(s(draft, "selection")));
+      cards.validateConstraints(user, s(card, "conversation_id"), snapshot);
       var order = orders.createQuoted(user, quote, snapshot);
       result = orders.pay(user, s(order, "id"), hash("agent-pay:" + key));
       store

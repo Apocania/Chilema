@@ -6,7 +6,7 @@
 
 项目采用 **React 用户端 + Java 交易后端 + Python Agent**。业务服务与数据在本地运行，通过管理员 Settings 配置模型 API；模拟钱包用于支付、退款和账本一致性。
 
-> 本轮新增模型 Settings、内部鉴权、工具执行、独立草稿、会话/SSE/历史恢复及卡片钱包结算。无容器验证、真实中间件集成和已配置模型的选餐付款回路已在本机验证，详见 [Agent接入与验证](docs/Agent接入与验证.md)。跨会话 Memory 和 Skills 为后续能力。
+> M2B 已接入有界 LangGraph、可解释画像与推荐、跨会话记忆、忘记与重新学习、按需 Skills 和用户确认的偏好卡片。Java 统一管理持久化与权限，Python 负责模型和工具编排。实现与验证边界见 [M2B交付与验证](docs/M2B交付与验证.md)。
 
 ![吃了吗消费者页面](docs/evidence/desktop-home.jpg)
 
@@ -14,6 +14,7 @@
 
 - **完成一笔订餐**：浏览与搜索餐品，选择规格、数量和备注，领券试算，提交订单，通过模拟钱包付款，查看订单进度或在接单前取消退款。
 - **用对话准备一餐**：例如“预算 30 元，想吃米饭，不要辣”。Agent 查询菜单和优惠、比较候选、准备独立草稿并展示真实报价卡；用户点击“确认并支付”，Java 原子完成下单和钱包付款。
+- **管理自己的偏好**：“我的偏好”可查看依据、保存或忘记偏好、暂停学习和删除记忆。对话中的长期偏好先展示提案，由用户确认保存；今天的要求只作用于本次选餐。
 - **看见异常如何发生与恢复**：管理员可以构造余额不足、库存竞争、订单过期、Redis/MQ 停机和付款响应丢失等场景，在真实用户端操作，再核对请求、订单和钱包流水。
 
 餐品、地址、配送与钱包均为项目内模拟场景，当前不接真实支付。商家端和骑手端按后续里程碑扩展。
@@ -33,10 +34,11 @@ flowchart LR
     Worker --> DB
     Web --> Chat[Java 会话/任务/SSE]
     Chat --> DB
-    Agent[Python Agent] --> Chat
+    Agent[Python LangGraph Agent] --> Chat
     Agent -- HTTP Tools --> API
     Agent --> LLM[管理员配置的模型 API]
-    Agent -. 后续 .-> Memory[跨会话记忆]
+    API --> Memory[画像 / 记忆 / 技能]
+    Memory --> DB
 ```
 
 会话和交易状态持久化到 MySQL；Python 经内部工具接口复用 Java 业务服务。
@@ -59,16 +61,16 @@ flowchart LR
 
 ### Agent、工具与记忆
 
-Agent 把自然语言需求变成可确认的业务操作。[Tool 契约](contracts/agent-tools.md) 和 [卡片 Schema](contracts/order-card.schema.json) 对应本轮实现；长期画像、Memory 和 Skills 另行扩展。
+Agent 把自然语言需求变成可确认的业务操作。[Tool 契约](contracts/agent-tools.md) 和 [卡片 Schema](contracts/order-card.schema.json) 定义实际接口。长期画像与记忆通过 Java 查询，Python 没有数据库凭据；远程模型使用 HTTPS，Key 仅在本次 Python 进程内存中保存。
 
 | 能力                    | 计划实现方式                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------------- |
-| Agent 编排              | Python、FastAPI、Pydantic、受限工具循环；澄清需求、查询、比较、报价，卡片支付由 Java 独立处理     |
+| Agent 编排              | Python、FastAPI、Pydantic、LangGraph 有界图；Java/MySQL 按业务步骤恢复，卡片支付由 Java 独立处理 |
 | System Prompt           | 约定角色、预算与忌口约束、实时业务事实的优先级及工具使用规则；业务授权由后端检查                  |
 | Tool / Function Calling | 注册 search_menu、quote_selection 等工具；Schema 与 Java 校验，稳定步骤去重，结果来自真实业务数据 |
-| Memory（后续）          | 本轮提供同会话上下文；跨会话偏好、纠正、删除及召回另行实现                                        |
+| 画像与 Memory           | 可信行为投影和确认偏好；MySQL 有来源 Top-K 召回，实际用于推荐；忘记写抑制边界，防止旧事件恢复 |
 | 任务持久化              | MySQL 保存任务、模型上下文、工具结果与卡片；租约续期、步骤重放、取消、SSE 补读                    |
-| Skills（后续）          | 本轮固定注册工具及调用规则，动态技能与长期记忆后续扩展                                            |
+| Skills                  | 受控 meal-selection / coupon-selection；只给目录，按需读取正文，Java 校验加载前置条件与版本 |
 
 交互链路为：**对话提出需求 → 工具查询与选餐 → 独立草稿 → 后端报价卡 → 用户确认并支付 → 卡片更新订单结果**。模型不持有钱包支付工具；模型输出不能替代实时价格、库存或订单结果。
 
@@ -99,7 +101,8 @@ docker compose up -d --build
 | 开发与管理员工具 | 已完成本机验收               | 一键启停与热更新、数据/请求视图、11 类场景、真实 k6 压测、报告          | [管理员验收面板](docs/管理员验收面板实施与验收.md)                                      |
 | M1B · 可靠性强化 | 部分完成，待补齐             | 已验证并发与多类故障恢复；仍需共享基础设施的双 API / 双 worker 完整演练 | [版本状态与后续计划](docs/版本状态与后续计划.md)                                        |
 | M2A · 对话选餐   | 已通过本机真实模型与交易联调 | Python 执行器、模型配置、工具调用、报价卡、恢复与用户支付               | [Agent 工具契约](contracts/agent-tools.md)、[Agent 接入与验证](docs/Agent接入与验证.md) |
-| M2B / M2C        | 规划中                       | 画像与推荐、Memory、Skills、异常恢复及真实模型完整验收                  | [预开发方案](docs/预开发方案.md)                                                        |
+| M2B              | 已完成本机业务链路验证       | LangGraph、画像推荐、跨会话记忆、忘记闭环、Skills 和用户确认偏好卡片     | [M2B交付与验证](docs/M2B交付与验证.md)                                                  |
+| M2C              | 后续专项验证                 | 更大范围故障演练与供应商兼容检查                                       | [预开发方案](docs/预开发方案.md)                                                        |
 | 商家与骑手       | 后续扩展                     | 菜单/库存维护、接单与配送任务                                           | [技术架构与关键流程](docs/技术架构与关键流程.md)                                        |
 
 历史本地验收包含 23 项 Java、10 项客户端测试、12 项桌面/手机浏览器用例，以及交易与故障恢复检查；具体运行范围和结果见 [公开验收证据](docs/evidence/README.md)。这些记录对应各次验收，当前提交的 CI 状态以 [GitHub Actions](https://github.com/Vcity-ci/Chilema/actions) 为准。

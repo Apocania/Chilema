@@ -10,6 +10,11 @@
 | list_coupons       | storeId                                         | 券模板、用户券 ID 和领取状态                   |
 | claim_coupon       | couponId（模板 ID）                             | 免费领券，唯一约束去重                         |
 | set_constraints    | budget（分或 null；null 表示不限）              | 按当前任务更新会话预算版本，使旧未支付方案失效 |
+| set_meal_constraints | maxSpiceLevel、excludedIngredients、mealPeriod、latestArrivalAt（UTC） | 保存本次结构化条件，食材/辣度未知不能冒充满足条件；不会写成长期偏好 |
+| read_relevant_memory | query、mealPeriod、kind | 当前用户有效记忆 Top-5，最多 5000 字符，附来源及可采用提示 |
+| recommend_menu | query、limit、memoryIds | 硬条件过滤，再按画像、价格及 ETA 排序；返回真实采用的记忆与候选估价 |
+| load_skill | skillId、purpose | 仅读取注册的技能；正文按需加载，同任务固定版本和哈希 |
+| propose_preference | key、value、scene | 生成来源绑定本轮用户消息的待确认提案；工具不能确认保存 |
 | quote_selection    | items、addressId、couponId（用户券 ID 或 null） | 按引擎保存的会话预算核价                       |
 | present_order_card | quoteId、reason                                 | 发布当前任务有效报价卡片                       |
 | read_order         | orderId                                         | 查询当前会话绑定订单                           |
@@ -21,6 +26,12 @@ items 每项包含 skuId、quantity（1–99）、note。价格、身份、权�
 返回 `{stepId,outcome,result,toolCount,cardReady}`。结果与配额由 Java 裁决：重复步骤不额外计数，配额已满仍可读取原步骤结果；Python 不再维护另一份工具计数。模型只消费终态 result，HTTP 5xx、响应中断或无效封装保留 pending。
 
 worker 使用 X-Agent-Worker，管理配置使用独立 X-Agent-Admin，两者不授权浏览器付款。浏览器继续使用 HttpOnly 会话 Cookie 和 CSRF。
+
+共 14 个工具。recommend_menu、quote_selection、present_order_card 前需本任务加载 meal-selection；免费领券、用券报价前需 coupon-selection。原始菜单、订单查询无需加载无关技能。Skills 不增加权限，也不执行脚本。
+
+Python 图在每次模型调用前通过 `POST /internal/agent-worker/runs/{runId}/context` 读取当前约束、画像控制修订和技能目录。记忆 ID 由 Java 复核归属和有效性，模型没有 userId 参数。永久偏好只可由用户会话调用 `/api/v1/me/preference-proposals/{id}/confirm`，需 CSRF、预期修订和 Idempotency-Key。
+
+用户修改、忘记或暂停学习会提高控制修订，隔离旧任务和未付卡片。新任务重建模型上下文；旧偏好工具结果不能由旧 checkpoint 继续使用。普通行为只提高投影修订，不取消正在点餐的任务。
 
 手动购物车与草稿共用 CheckoutService。报价不创建订单、不预占库存、不修改购物车。quotes 用 source_type/source_id/source_version 区分来源；卡片使用 schemaVersion 2。模型只提交 quoteId 和说明，商品、金额、店铺、券及完整地址由服务端读取；给模型的报价仅保留地址 ID。
 

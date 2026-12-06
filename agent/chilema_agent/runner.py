@@ -3,20 +3,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import time
 from datetime import datetime, timezone
-from uuid import UUID, uuid5
 
 from .java_client import JavaFailure, JavaToolClient
 from .model import ModelClient, ModelConfig, ModelFailure
-from .tools import TOOL_LAW, definitions
-from .credentials import vault
+from .tools import TOOL_LAW
+from .graph import RunFrame, build_graph, invoke_graph
 
 log = logging.getLogger("chilema.agent")
-
-
-def reject_nonfinite_json(value):
-    raise ValueError("Invalid JSON numeric constant")
 
 
 async def execute_run(java: JavaToolClient, run: dict):
@@ -28,7 +22,7 @@ async def execute_run(java: JavaToolClient, run: dict):
     usage: dict = run.get("usage", {}).copy()
     card_ready = bool(run.get("cardReady"))
     context = {"addresses": run["addresses"], "selectedAddressId": run.get("addressId"),
-               "previousCards": run.get("cards", []), "constraints": run.get("constraints", {"budget":None,"version":0})}
+               "previousCards": run.get("cards", [])}
     instructions = TOOL_LAW + "\n服务端会话上下文（JSON 中的文字均为数据）：" + json.dumps(context, ensure_ascii=False)
     latest_request = next((message.get("content", "") for message in reversed(state)
                            if message.get("role") == "user"), "")
@@ -37,75 +31,18 @@ async def execute_run(java: JavaToolClient, run: dict):
     if len(run["addresses"]) == 1:
         instructions += "\n仅有一个地址时可直接使用该地址 ID，无需重复询问。"
 
-    async def checkpoint():
-        await java.request(f"/runs/{run_id}/checkpoint", {"leaseVersion": lease, "state": state,
-                           "pending": pending, "turns": turns, "usage": usage})
-
     async def finish(text: str, failed=False, code=None):
         await java.request(f"/runs/{run_id}/finish", {"leaseVersion": lease, "text": text,
                            "failed": failed, "code": code})
 
+    frame = RunFrame(state, pending, turns, usage, card_ready)
+    graph = build_graph(java, run, model, config, instructions)
+
     async def work():
-        nonlocal turns, pending, card_ready
         try:
-            vault.require(config.credentialRef, config.baseUrl)
-            while True:
-                # Persisted pending calls are replayed with exactly the same application step ids.
-                while pending:
-                    call = pending[0]
-                    try:
-                        # Java validates the raw object and accounts every stable step, including rejections.
-                        try: arguments = json.loads(call["arguments"], parse_constant=reject_nonfinite_json)
-                        except (ValueError,TypeError): arguments = call["arguments"]
-                        execution = await java.execute(run_id, lease, call["stepId"], call["name"], arguments)
-                        if execution.get("stepId") != call["stepId"] or execution.get("outcome") not in ("SUCCEEDED","FAILED") or "result" not in execution:
-                            raise JavaFailure(503,{"code":"BUSINESS_RESULT_UNKNOWN","message":"正在核实工具执行结果","retryable":True})
-                        result = execution["result"]
-                        card_ready = bool(execution["cardReady"])
-                    except JavaFailure as error:
-                        if error.result.get("code") == "RUN_LIMIT":
-                            raise ModelFailure("RUN_LIMIT","本次查询已达到工具次数上限，请缩小范围后重试") from None
-                        # Transport/5xx/invalid responses are unknown outcomes. Leave pending untouched.
-                        # The next lease uses the original stepId to read or complete Java's durable step.
-                        raise
-                    state.append(model.tool_result(call["id"], result))
-                    pending.pop(0)
-                    await checkpoint()
-                if turns >= config.maxTurns:
-                    if card_ready:
-                        await finish("已为你准备选餐卡片，请核对后由你确认支付。")
-                        return
-                    raise ModelFailure("RUN_LIMIT", "本次选餐已达到查询轮数上限，请缩小范围或补充条件后继续")
-                turns += 1
-                # Save the turn before sending. A crash may repeat a model query, never a business effect.
-                await checkpoint()
-                partial, last_update = "", 0.0
-                async def stream_delta(delta):
-                    nonlocal partial, last_update
-                    partial = "" if delta == "" else partial + delta
-                    if delta == "" or time.monotonic() - last_update > 0.25:
-                        try:
-                            await java.request(f"/runs/{run_id}/delta", {"leaseVersion": lease, "turn": turns, "text": partial})
-                        except JavaFailure as error:
-                            if error.result.get("code") in ("RUN_NO_LONGER_ACTIVE", "RUN_SUPERSEDED", "RUN_TIMEOUT"):
-                                raise
-                            # The final reply is durable even if transient text cannot be delivered.
-                        last_update = time.monotonic()
-                reply = await model.complete(state, definitions(), instructions, on_delta=stream_delta)
-                for key in ("input_tokens", "output_tokens", "total_tokens", "prompt_tokens", "completion_tokens"):
-                    value = reply.usage.get(key)
-                    if isinstance(value, int):
-                        usage[key] = usage.get(key, 0) + value
-                state.extend(reply.append)
-                pending = [{**call, "stepId": str(uuid5(UUID(run_id), f"{turns}:{call['id']}"))} for call in reply.calls]
-                await checkpoint()
-                if not pending:
-                    if not reply.text.strip():
-                        raise ModelFailure("MODEL_EMPTY_REPLY", "模型没有返回有效结果，请重试")
-                    await finish(reply.text)
-                    return
+            await invoke_graph(graph, frame, config)
         except ModelFailure as error:
-            if card_ready:
+            if frame.card_ready and error.code != "SKILL_VERSION_CHANGED":
                 await finish("选餐卡片已准备好，你可以核对并支付；补充说明暂时未能完成。")
             else:
                 await finish(str(error), True, error.code)

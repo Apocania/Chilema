@@ -6,6 +6,7 @@ COPY backend/mvnw .
 COPY backend/.mvn .mvn
 COPY backend/src src
 COPY contracts/agent-tools.schema.json /contracts/agent-tools.schema.json
+COPY skills /skills
 RUN --mount=type=cache,target=/root/.m2 chmod +x mvnw && ./mvnw -B package -DskipTests
 FROM eclipse-temurin:21.0.9_10-jre-jammy
 WORKDIR /app

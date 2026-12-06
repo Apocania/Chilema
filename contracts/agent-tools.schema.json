@@ -26,12 +26,18 @@
             "maxLength": 100
           },
           "storeId": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "maximum": 9223372036854775807
           }
         },
-        "required": ["query", "storeId"],
+        "required": [
+          "query",
+          "storeId"
+        ],
         "additionalProperties": false
       }
     },
@@ -49,7 +55,9 @@
             "maximum": 9223372036854775807
           }
         },
-        "required": ["storeId"],
+        "required": [
+          "storeId"
+        ],
         "additionalProperties": false
       }
     },
@@ -67,7 +75,9 @@
             "maximum": 9223372036854775807
           }
         },
-        "required": ["storeId"],
+        "required": [
+          "storeId"
+        ],
         "additionalProperties": false
       }
     },
@@ -85,7 +95,61 @@
             "maximum": 9223372036854775807
           }
         },
-        "required": ["couponId"],
+        "required": [
+          "couponId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_meal_constraints",
+      "description": "保存本次选餐的辣度上限(0不辣、1微辣、2中辣、3重辣)、排除食材、餐段和最晚到达UTC时间。null/空列表解除对应条件；不会写成长期偏好，预算仍用set_constraints。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "maxSpiceLevel": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 3
+          },
+          "excludedIngredients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "[^\\s]{1,40}"
+            },
+            "minItems": 0,
+            "maxItems": 12
+          },
+          "mealPeriod": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20,
+            "pattern": "BREAKFAST|LUNCH|DINNER|LATE_NIGHT"
+          },
+          "latestArrivalAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40,
+            "pattern": ".{16,40}Z"
+          }
+        },
+        "required": [
+          "maxSpiceLevel",
+          "excludedIngredients",
+          "mealPeriod",
+          "latestArrivalAt"
+        ],
         "additionalProperties": false
       }
     },
@@ -98,12 +162,17 @@
         "type": "object",
         "properties": {
           "budget": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 0,
             "maximum": 9223372036854775807
           }
         },
-        "required": ["budget"],
+        "required": [
+          "budget"
+        ],
         "additionalProperties": false
       }
     },
@@ -135,7 +204,11 @@
                   "maxLength": 160
                 }
               },
-              "required": ["skuId", "quantity", "note"],
+              "required": [
+                "skuId",
+                "quantity",
+                "note"
+              ],
               "additionalProperties": false
             },
             "minItems": 1,
@@ -147,12 +220,19 @@
             "maximum": 9223372036854775807
           },
           "couponId": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "maximum": 9223372036854775807
           }
         },
-        "required": ["items", "addressId", "couponId"],
+        "required": [
+          "items",
+          "addressId",
+          "couponId"
+        ],
         "additionalProperties": false
       }
     },
@@ -173,7 +253,10 @@
             "maxLength": 1000
           }
         },
-        "required": ["quoteId", "reason"],
+        "required": [
+          "quoteId",
+          "reason"
+        ],
         "additionalProperties": false
       }
     },
@@ -190,7 +273,137 @@
             "pattern": "[0-9a-f-]{36}"
           }
         },
-        "required": ["orderId"],
+        "required": [
+          "orderId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "read_relevant_memory",
+      "description": "召回当前用户有效且有来源的跨会话记忆。偏好与历史选择分开；旧价格不是当前报价。返回的memoryId可用于recommend_menu。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "scene": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20,
+            "pattern": "ALL|BREAKFAST|LUNCH|DINNER|LATE_NIGHT"
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "ALL|PREFERENCE|SELECTION_EPISODE"
+          }
+        },
+        "required": [
+          "scene",
+          "query",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "recommend_menu",
+      "description": "按本次硬条件、画像与所引用记忆进行候选比较，返回真实推荐依据。候选估价不是整单报价。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "memoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 36,
+              "pattern": "[0-9a-f-]{36}"
+            },
+            "minItems": 0,
+            "maxItems": 5
+          }
+        },
+        "required": [
+          "query",
+          "limit",
+          "memoryIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "load_skill",
+      "description": "按需加载允许的选餐或优惠方法；先目录后正文，不接受路径或脚本，不授予额外权限。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillId": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "meal-selection|coupon-selection"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": ".{1,200}"
+          }
+        },
+        "required": [
+          "skillId",
+          "purpose"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "propose_preference",
+      "description": "创建长期偏好确认卡，仅提案，不立即保存。必须由用户点击保存后生效；今天的要求只用任务条件。",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "CATEGORY|STORE|SPICE_MAX|PRICE_MAX|EXCLUDE_INGREDIENT"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": ".{1,160}"
+          },
+          "scene": {
+            "type": "string",
+            "maxLength": 20,
+            "pattern": "ALL|BREAKFAST|LUNCH|DINNER|LATE_NIGHT"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "scene"
+        ],
         "additionalProperties": false
       }
     }

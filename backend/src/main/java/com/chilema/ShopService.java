@@ -17,18 +17,21 @@ public class ShopService {
   private final int quoteTtl;
   private final LabHooks lab;
   private final CheckoutService checkout;
+  private final BehaviorEventService behavior;
 
   public ShopService(
       Db db,
       Json json,
       @Value("${chilema.quote-ttl-seconds}") int quoteTtl,
       LabHooks lab,
-      CheckoutService checkout) {
+      CheckoutService checkout,
+      BehaviorEventService behavior) {
     this.db = db;
     this.json = json;
     this.quoteTtl = quoteTtl;
     this.lab = lab;
     this.checkout = checkout;
+    this.behavior = behavior;
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -224,23 +227,6 @@ public class ShopService {
   }
 
   void record(long user, String type, Long productId, Map<String, Object> context) {
-    db.behavior(
-        map(
-            "id",
-            id(),
-            "userId",
-            user,
-            "type",
-            type,
-            "productId",
-            productId,
-            "actor",
-            "HUMAN",
-            "origin",
-            "REAL_USAGE",
-            "context",
-            json.write(context),
-            "occurredAt",
-            db.now()));
+    behavior.record(user, type, productId, context);
   }
 }

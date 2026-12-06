@@ -53,6 +53,7 @@ import type {
 import { FoodArt } from "./FoodArt";
 import ChatPanel from "./ChatPanel";
 import { Fees } from "./CheckoutFees";
+import ProfilePanel from "./ProfilePanel";
 
 const emptyCart: Cart = { version: 0, storeId: null, items: [] };
 const statusText: Record<string, string> = {
@@ -247,9 +248,9 @@ function FoodCard({
 
 export default function App() {
   const qc = useQueryClient();
-  const [page, setPage] = useState<"home" | "orders" | "wallet" | "chat">(
-    "home",
-  );
+  const [page, setPage] = useState<
+    "home" | "orders" | "wallet" | "chat" | "profile"
+  >("home");
   const [storeId, setStoreId] = useState<number | null>(() => {
     const id = Number(new URLSearchParams(location.search).get("labStore"));
     return import.meta.env.VITE_LAB === "true" &&
@@ -434,7 +435,7 @@ export default function App() {
     qc.setQueryData(["cart", user?.id], updated);
     setQuote(null);
   }
-  function go(next: "home" | "orders" | "wallet" | "chat") {
+  function go(next: "home" | "orders" | "wallet" | "chat" | "profile") {
     if (next !== "home" && !user) {
       setLogin(true);
       return;
@@ -645,6 +646,13 @@ export default function App() {
               <Wallet size={17} />
               钱包
             </button>
+            <button
+              className={page === "profile" ? "active" : ""}
+              onClick={() => go("profile")}
+            >
+              <Leaf size={17} />
+              我的偏好
+            </button>
           </nav>
           <button
             className="cart-toggle icon-button"
@@ -683,6 +691,9 @@ export default function App() {
         </div>
       </header>
       <main className="main">
+        {page === "profile" && user && (
+          <ProfilePanel key={user.id} user={user} onOrder={setOrderId} />
+        )}
         {page === "chat" && user && (
           <ChatPanel
             key={user.id}

@@ -8,6 +8,9 @@
 agent/chilema_agent/__pycache__/
 !contracts/
 !contracts/agent-tools.schema.json
+!skills/
+!skills/*/
+!skills/*/SKILL.md
 !backend/
 !backend/Dockerfile
 !backend/pom.xml

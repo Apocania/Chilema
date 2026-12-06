@@ -65,25 +65,25 @@ public interface Db {
   @Select("SELECT * FROM stores WHERE id=#{id}")
   Map<String, Object> store(long id);
 
-  @Select("SELECT id,store_id FROM products WHERE id=#{id}")
+  @Select("SELECT * FROM products WHERE id=#{id}")
   Map<String, Object> product(long id);
 
   @Select(
       "SELECT p.id product_id,p.store_id,p.name"
-          + " product_name,p.description,p.category,p.tags,p.image,s.id sku_id,s.name"
-          + " sku_name,s.price,s.version,i.on_hand-i.reserved available FROM products p JOIN skus s"
-          + " ON p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE p.active=TRUE AND"
-          + " (#{storeId} IS NULL OR p.store_id=#{storeId}) AND (#{search}='' OR p.name LIKE"
-          + " CONCAT('%',#{search},'%') OR p.tags LIKE CONCAT('%',#{search},'%')) ORDER BY"
-          + " p.id,s.id")
+          + " product_name,p.description,p.category,p.tags,p.image,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
+          + " sku_id,s.name sku_name,s.price,s.version,i.on_hand-i.reserved available FROM products"
+          + " p JOIN skus s ON p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE"
+          + " p.active=TRUE AND (#{storeId} IS NULL OR p.store_id=#{storeId}) AND (#{search}='' OR"
+          + " p.name LIKE CONCAT('%',#{search},'%') OR p.tags LIKE CONCAT('%',#{search},'%')) ORDER"
+          + " BY p.id,s.id")
   List<Map<String, Object>> menu(@Param("storeId") Long storeId, @Param("search") String search);
 
   @Select(
       "SELECT p.id product_id,p.store_id,p.name"
-          + " product_name,p.description,p.tags,p.image,p.active,s.id sku_id,s.name"
-          + " sku_name,s.price,s.version,i.on_hand,i.reserved,i.on_hand-i.reserved available FROM"
-          + " skus s JOIN products p ON p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE"
-          + " s.id=#{id} FOR UPDATE")
+          + " product_name,p.description,p.category,p.tags,p.image,p.active,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
+          + " sku_id,s.name sku_name,s.price,s.version,i.on_hand,i.reserved,i.on_hand-i.reserved"
+          + " available FROM skus s JOIN products p ON p.id=s.product_id JOIN inventory i ON"
+          + " i.sku_id=s.id WHERE s.id=#{id} FOR UPDATE")
   Map<String, Object> lockSku(long id);
 
   @Select("SELECT * FROM carts WHERE user_id=#{id}")
@@ -94,9 +94,10 @@ public interface Db {
 
   @Select(
       "SELECT c.sku_id,c.quantity,c.note,s.price,s.name sku_name,s.version,p.id product_id,p.name"
-          + " product_name,p.store_id,p.image,p.active,i.on_hand-i.reserved available FROM"
-          + " cart_items c JOIN skus s ON s.id=c.sku_id JOIN products p ON p.id=s.product_id JOIN"
-          + " inventory i ON i.sku_id=s.id WHERE c.user_id=#{id} ORDER BY c.sku_id")
+          + " product_name,p.store_id,p.category,p.tags,p.image,p.active,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,i.on_hand-i.reserved"
+          + " available FROM cart_items c JOIN skus s ON s.id=c.sku_id JOIN products p ON"
+          + " p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE c.user_id=#{id} ORDER BY"
+          + " c.sku_id")
   List<Map<String, Object>> cartItems(long id);
 
   @Delete("DELETE FROM cart_items WHERE user_id=#{id}")

@@ -15,6 +15,7 @@ public class AgentRunService {
   private final ModelSettingsService models;
   private final RequestLimiter limiter;
   private final AgentCardService cards;
+  private final PersonalizationStore profiles;
 
   public AgentRunService(
       AgentStore store,
@@ -22,13 +23,15 @@ public class AgentRunService {
       Json json,
       ModelSettingsService models,
       RequestLimiter limiter,
-      AgentCardService cards) {
+      AgentCardService cards,
+      PersonalizationStore profiles) {
     this.store = store;
     this.db = db;
     this.json = json;
     this.models = models;
     this.limiter = limiter;
     this.cards = cards;
+    this.profiles = profiles;
   }
 
   @Transactional
@@ -115,13 +118,14 @@ public class AgentRunService {
         .jdbc()
         .update(
             "INSERT INTO"
-                + " agent_runs(id,conversation_id,user_id,conversation_revision,model_revision)"
-                + " VALUES(?,?,?,?,?)",
+                + " agent_runs(id,conversation_id,user_id,conversation_revision,model_revision,profile_revision)"
+                + " VALUES(?,?,?,?,?,?)",
             run,
             conversation,
             user,
             revision,
-            n(model, "revision"));
+            n(model, "revision"),
+            n(profiles.state(user, false), "control_revision"));
     store
         .jdbc()
         .update(
@@ -259,8 +263,9 @@ public class AgentRunService {
             .jdbc()
             .queryForList(
                 "SELECT payload FROM agent_events WHERE conversation_id=? AND event_type='message'"
-                    + " ORDER BY id DESC LIMIT 24",
-                s(run, "conversation_id"));
+                    + " AND id>? ORDER BY id DESC LIMIT 24",
+                s(run, "conversation_id"),
+                n(profiles.state(n(run, "user_id"), false), "history_after_event_id"));
     Collections.reverse(messages);
     Long address = null;
     for (var m : messages) {
@@ -317,6 +322,8 @@ public class AgentRunService {
             store.constraints(s(run, "conversation_id")),
             "usage",
             run.get("usage_data") == null ? map() : json.read(s(run, "usage_data")),
+            "profileRevision",
+            n(run, "profile_revision"),
             "cardReady",
             store.one("SELECT id FROM agent_cards WHERE run_id=? LIMIT 1", s(run, "id")) != null));
   }

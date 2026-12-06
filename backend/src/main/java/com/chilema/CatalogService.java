@@ -56,7 +56,7 @@ public class CatalogService {
   public Map<String, Object> menu(Long storeId, String search) {
     if (storeId != null && db.store(storeId) == null)
       throw new ApiException(404, "STORE_NOT_FOUND", "店铺不存在");
-    String key = "chilema:menu:" + (storeId == null ? "all" : storeId);
+    String key = "chilema:menu:v2:" + (storeId == null ? "all" : storeId);
     if (!search.isBlank()) return loadMenu(storeId, search);
     String token = id();
     boolean locked = false;
@@ -101,6 +101,16 @@ public class CatalogService {
                       Arrays.asList(s(row, "tags").split(",")),
                       "image",
                       s(row, "image"),
+                      "spiceLevel",
+                      row.get("spice_level"),
+                      "ingredientsKnown",
+                      bool(row, "ingredients_known"),
+                      "ingredients",
+                      json.read(
+                              "{\"items\":" + Objects.toString(row.get("ingredients"), "[]") + "}")
+                          .get("items"),
+                      "attributesVersion",
+                      n(row, "attributes_version"),
                       "skus",
                       new ArrayList<Map<String, Object>>()));
       @SuppressWarnings("unchecked")

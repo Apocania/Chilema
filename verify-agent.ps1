@@ -1,4 +1,4 @@
-param([ValidateSet('offline','integration','engine','live')][string]$Mode='offline')
+param([ValidateSet('offline','integration','engine','m2b','live')][string]$Mode='offline')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 function Invoke-AgentCheck([string]$Name,[scriptblock]$Action) {
@@ -22,6 +22,8 @@ if ($Mode -eq 'offline') {
     Invoke-AgentCheck 'Reject skipped container tests' { & node scripts\assert-integration-tests.mjs }
 } elseif ($Mode -eq 'engine') {
     Invoke-AgentCheck 'Actual Agent/Java loop with a controlled local model (no real key)' { & node scripts\verify-agent-engine.mjs }
+} elseif ($Mode -eq 'm2b') {
+    Invoke-AgentCheck 'M2B actual graph/engine, restart, memory controls and wallet' { & node scripts\verify-m2b-engine.mjs }
 } else {
     Invoke-AgentCheck 'Real model and isolated lab transaction' { & node scripts\verify-agent-live.mjs }
 }

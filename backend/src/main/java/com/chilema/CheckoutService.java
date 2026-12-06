@@ -10,9 +10,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class CheckoutService {
   private final Db db;
+  private final Json json;
 
-  public CheckoutService(Db db) {
+  public CheckoutService(Db db, Json json) {
     this.db = db;
+    this.json = json;
   }
 
   public Map<String, Object> snapshot(
@@ -57,6 +59,20 @@ public class CheckoutService {
               skuId,
               "productId",
               n(sku, "product_id"),
+              "category",
+              s(sku, "category"),
+              "storeCategory",
+              s(store, "category"),
+              "tags",
+              s(sku, "tags"),
+              "spiceLevel",
+              sku.get("spice_level"),
+              "ingredientsKnown",
+              bool(sku, "ingredients_known"),
+              "ingredients",
+              ingredientList(sku.get("ingredients")),
+              "attributesVersion",
+              n(sku, "attributes_version"),
               "name",
               s(sku, "product_name"),
               "skuName",
@@ -143,5 +159,10 @@ public class CheckoutService {
         n(store, "eta_minutes"),
         "etaSimulated",
         true);
+  }
+
+  private Object ingredientList(Object raw) {
+    if (raw == null) return List.of();
+    return json.read("{\"items\":" + raw + "}").get("items");
   }
 }

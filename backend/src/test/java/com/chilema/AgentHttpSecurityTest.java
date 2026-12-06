@@ -21,7 +21,12 @@ import org.springframework.test.web.servlet.MockMvc;
  * Real Spring MVC + Security filters; dependencies are mocked so these checks need no containers.
  */
 @WebMvcTest(
-    controllers = {AgentAdminController.class, AgentConversationController.class},
+    controllers = {
+      AgentAdminController.class,
+      AgentConversationController.class,
+      ProfileController.class,
+      PreferenceProposalController.class
+    },
     properties = {
       "chilema.agent.admin-token=test-admin-token",
       "chilema.agent.worker-token=test-worker-token"
@@ -40,6 +45,43 @@ class AgentHttpSecurityTest {
   @MockitoBean AgentCardService cards;
   @MockitoBean AgentEventStreams streams;
   @MockitoBean AgentCheckoutService checkout;
+  @MockitoBean ProfileService profiles;
+  @MockitoBean RecommendationService recommendations;
+  @MockitoBean MemoryService memories;
+  @MockitoBean PreferenceProposalService proposals;
+
+  @Test
+  void onlyTheBrowserOwnerCanConfirmALongTermPreferenceWithCsrf() throws Exception {
+    String path = "/api/v1/me/preference-proposals/proposal-1/confirm";
+    mvc.perform(
+            post(path)
+                .header("X-Agent-Worker", "test-worker-token")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"revision\":0}"))
+        .andExpect(status().isUnauthorized());
+    when(db.sessionUser(hash("profile-session")))
+        .thenReturn(map("id", 7, "username", "buyer", "display_name", "用户"));
+    var session = new Cookie("CHILEMA_SESSION", "profile-session");
+    mvc.perform(
+            post(path)
+                .cookie(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"revision\":0}"))
+        .andExpect(status().isForbidden());
+    when(proposals.confirm(7, "proposal-1", 0, "confirm-key-1"))
+        .thenReturn(map("status", "CONFIRMED"));
+    mvc.perform(
+            post(path)
+                .cookie(session)
+                .with(csrf())
+                .header("Idempotency-Key", "confirm-key-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"revision\":0,\"userId\":999}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("CONFIRMED"));
+    verify(proposals, times(1)).confirm(7, "proposal-1", 0, "confirm-key-1");
+  }
 
   @Test
   void internalSettingsRequireTheirOwnServiceIdentity() throws Exception {

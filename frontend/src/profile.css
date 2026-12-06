@@ -1,0 +1,288 @@
+.food-profile {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 36px 0 70px;
+}
+.profile-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+  color: var(--ink, #243e32);
+}
+.profile-heading h1 {
+  font-size: clamp(25px, 4vw, 36px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+.food-profile p {
+  line-height: 1.75;
+  color: #657369;
+  font-size: 14px;
+}
+.profile-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 22px;
+}
+.profile-box {
+  background: #fff;
+  border: 1px solid #e4e9e2;
+  border-radius: 20px;
+  padding: 24px;
+  margin-bottom: 22px;
+  min-width: 0;
+}
+.profile-box h2,
+.profile-reset h2 {
+  font-size: 19px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 0 0 10px;
+}
+.profile-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin: 0 0 22px;
+  padding: 22px;
+  background: #edf3e9;
+  border-radius: 18px;
+}
+.profile-settings label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.8;
+}
+.profile-settings span {
+  display: block;
+  color: #657369;
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 20px;
+}
+.profile-settings input {
+  accent-color: #405f42;
+  display: inline-block;
+  width: auto;
+  height: auto;
+  margin: 0 7px 0 0;
+  padding: 0;
+}
+.profile-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
+}
+.profile-form label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.profile-form input,
+.profile-form select {
+  width: 100%;
+  border: 1px solid #dfe5dc;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #fbfcf8;
+  color: #243e32;
+  font: inherit;
+  min-width: 0;
+}
+.food-profile button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #dbe3d7;
+  border-radius: 9px;
+  padding: 9px 13px;
+  background: #f7f9f3;
+  color: #35503c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.food-profile button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.food-profile button.button-primary {
+  background: #3e5b40;
+  color: #fff;
+  padding: 13px;
+}
+.profile-features {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+}
+.profile-features li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid #edf0e9;
+}
+.profile-features li:first-child {
+  padding-top: 0;
+}
+.profile-features strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.profile-features span,
+.profile-features small {
+  display: block;
+  color: #738071;
+  font-size: 12px;
+  margin-top: 5px;
+}
+.profile-features button {
+  flex-shrink: 0;
+}
+.food-profile .profile-link {
+  border: 0;
+  background: transparent;
+  padding: 7px 0;
+  font-size: 11px;
+  text-decoration: underline;
+}
+.profile-empty {
+  padding: 30px 12px;
+  text-align: center;
+  background: #f7f8f2;
+  border-radius: 12px;
+  color: #798473;
+  font-size: 13px;
+  margin: 20px 0;
+}
+.profile-notice {
+  padding: 13px 18px;
+  border: 1px solid #dfe9d4;
+  background: #f1f7e9;
+  border-radius: 12px;
+}
+.profile-box-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  align-items: center;
+}
+.profile-recommendations {
+  padding-left: 22px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.profile-recommendations li {
+  padding: 12px;
+  line-height: 1.8;
+}
+.profile-recommendations strong,
+.profile-recommendations span,
+.profile-recommendations small,
+.profile-recommendations b {
+  display: block;
+}
+.profile-recommendations strong {
+  font-size: 14px;
+}
+.profile-recommendations span,
+.profile-recommendations small {
+  font-size: 11px;
+  color: #75816f;
+}
+.profile-recommendations b {
+  font-size: 18px;
+  color: #4e6547;
+  margin: 6px 0;
+}
+.profile-reason {
+  padding: 4px 7px;
+  background: #eef4e5;
+  border-radius: 6px;
+  margin-top: 8px;
+}
+.profile-suppressed {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.profile-suppressed > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #e5e9dd;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.profile-reset {
+  padding: 23px;
+  border: 1px solid #ebded2;
+  border-radius: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+}
+.profile-reset button {
+  color: #8e5942;
+  margin-right: 8px;
+}
+.profile-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+@media (max-width: 850px) {
+  .profile-grid,
+  .profile-settings {
+    grid-template-columns: 1fr;
+  }
+  .profile-recommendations {
+    grid-template-columns: 1fr 1fr;
+  }
+  .food-profile {
+    padding-top: 20px;
+  }
+  .profile-heading > svg {
+    display: none;
+  }
+  .profile-reset {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+@media (max-width: 480px) {
+  .profile-box {
+    padding: 18px;
+  }
+  .profile-recommendations {
+    grid-template-columns: 1fr;
+  }
+  .profile-settings {
+    padding: 18px;
+  }
+  .profile-features strong {
+    font-size: 13px;
+  }
+  .profile-box-title {
+    align-items: flex-start;
+  }
+  .profile-heading p {
+    font-size: 12px;
+  }
+}

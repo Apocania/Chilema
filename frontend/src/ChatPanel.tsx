@@ -38,11 +38,21 @@ type Card = {
   actions: string[];
 };
 type Run = { id: string; state: string; errorMessage?: string };
+type PreferenceProposal = {
+  id: string;
+  key: string;
+  value: string;
+  scene: string;
+  revision: number;
+  status: string;
+  expiresAt: string;
+};
 type ConversationView = {
   id: string;
   events: AgentEvent[];
   cards: Card[];
   run: Run | null;
+  proposals?: PreferenceProposal[];
 };
 type PendingMessage = {
   conversationId: string;
@@ -57,6 +67,11 @@ const toolNames: Record<string, string> = {
   list_coupons: "查找优惠",
   claim_coupon: "领取免费券",
   set_constraints: "更新预算约束",
+  set_meal_constraints: "核对本次口味要求",
+  read_relevant_memory: "读取相关偏好与记忆",
+  recommend_menu: "比较适合你的候选",
+  load_skill: "加载所需比较方法",
+  propose_preference: "准备长期偏好提案",
   quote_selection: "核算费用",
   present_order_card: "准备选餐卡片",
   read_order: "核实订单",
@@ -144,7 +159,15 @@ export default function ChatPanel({
       try {
         const row = JSON.parse((event as MessageEvent).data) as AgentEvent;
         merge([row]);
-        if (["card.upsert", "run.state"].includes(row.type)) {
+        if (
+          [
+            "card.upsert",
+            "run.state",
+            "profile.changed",
+            "preference.proposed",
+            "preference.updated",
+          ].includes(row.type)
+        ) {
           void qc.invalidateQueries({
             queryKey: ["agent-conversation", user.id, conversationId],
           });
@@ -300,6 +323,132 @@ export default function ChatPanel({
     }
   }
   const seenCards = new Set<string>();
+  const seenProposals = new Set<string>();
+  async function refreshPreferenceData() {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["profile", user.id] }),
+      qc.invalidateQueries({ queryKey: ["memories", user.id] }),
+      qc.invalidateQueries({ queryKey: ["recommendations", user.id] }),
+    ]);
+  }
+  async function preferenceAction(
+    proposal: PreferenceProposal,
+    confirm: boolean,
+  ) {
+    if (acting) return;
+    setActing(proposal.id);
+    setNotice("");
+    try {
+      await api(
+        `/me/preference-proposals/${proposal.id}/${confirm ? "confirm" : "dismiss"}`,
+        {
+          method: "POST",
+          headers: confirm
+            ? { "Idempotency-Key": `preference_${proposal.id}` }
+            : {},
+          body: JSON.stringify(confirm ? { revision: proposal.revision } : {}),
+        },
+      );
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: ["agent-conversation", user.id, conversationId],
+        }),
+        refreshPreferenceData(),
+      ]);
+      setNotice(
+        confirm
+          ? "偏好确认已处理，可在“我的偏好”中查看和修改。"
+          : "已忽略，未保存为长期偏好。",
+      );
+    } catch (error) {
+      const latest = await view.refetch();
+      const status = latest.data?.proposals?.find(
+        (p) => p.id === proposal.id,
+      )?.status;
+      if (status === (confirm ? "CONFIRMED" : "DISMISSED")) {
+        await refreshPreferenceData();
+        setNotice(
+          confirm
+            ? "已核实，偏好已保存，可在“我的偏好”中查看和修改。"
+            : "已核实，提案已忽略，未保存为长期偏好。",
+        );
+      } else {
+        setNotice(
+          error instanceof Error
+            ? error.message
+            : "确认结果暂未核实，请刷新查看；不会自动再次保存",
+        );
+      }
+    } finally {
+      setActing(null);
+    }
+  }
+  function proposalView(proposal: PreferenceProposal) {
+    const labels: Record<string, string> = {
+      CATEGORY: "餐品类目",
+      STORE: "常选店铺",
+      SPICE_MAX: "默认辣度上限",
+      PRICE_MAX: "常用餐费偏好",
+      EXCLUDE_INGREDIENT: "排除食材",
+    };
+    const periods: Record<string, string> = {
+      ALL: "后续所有餐段",
+      BREAKFAST: "后续早餐",
+      LUNCH: "后续午餐",
+      DINNER: "后续晚餐",
+      LATE_NIGHT: "后续夜宵",
+    };
+    let value = proposal.value;
+    if (proposal.key === "SPICE_MAX")
+      value = ["不辣", "微辣", "中辣", "重辣"][Number(value)] ?? value;
+    if (proposal.key === "PRICE_MAX") value = money(Number(value));
+    const active =
+      proposal.status === "PENDING" &&
+      Date.parse(proposal.expiresAt) > Date.now();
+    return (
+      <article
+        className="agent-preference-card"
+        key={proposal.id}
+        data-testid="preference-proposal"
+      >
+        <span className="eyebrow">由你决定是否长期保存</span>
+        <h3>把这个偏好留给以后的推荐？</h3>
+        <p>
+          {labels[proposal.key] ?? "餐食偏好"}：<strong>{value}</strong>
+        </p>
+        <p>{periods[proposal.scene] ?? "后续推荐"}使用；不会因此下单或扣款。</p>
+        {active ? (
+          <div className="agent-card-actions">
+            <button
+              className="secondary"
+              disabled={!!acting}
+              onClick={() => void preferenceAction(proposal, false)}
+            >
+              仅用于本次 / 忽略
+            </button>
+            <button
+              className="primary"
+              disabled={!!acting}
+              onClick={() => void preferenceAction(proposal, true)}
+            >
+              {acting === proposal.id ? "正在核实…" : "保存为长期偏好"}
+            </button>
+          </div>
+        ) : (
+          <small>
+            {(
+              {
+                CONFIRMED: "该提案已确认，当前内容可在“我的偏好”中查看。",
+                DISMISSED: "已忽略，未保存。",
+                STALE: "偏好已变化，此提案不再生效。",
+                EXPIRED: "提案已过期，需要时可以重新告诉助手。",
+              } as Record<string, string>
+            )[proposal.status] ?? "提案已过期，需要重新确认。"}
+          </small>
+        )}
+      </article>
+    );
+  }
   function cardView(card: Card) {
     const expired =
       card.status === "EXPIRED" ||
@@ -534,6 +683,49 @@ export default function ChatPanel({
               const card = cards.get(id);
               return card ? cardView(card) : null;
             }
+            if (event.type === "preference.proposed") {
+              const incoming = event.data.proposal as PreferenceProposal;
+              if (seenProposals.has(incoming.id)) return null;
+              seenProposals.add(incoming.id);
+              return proposalView(
+                view.data?.proposals?.find((p) => p.id === incoming.id) ??
+                  incoming,
+              );
+            }
+            if (event.type === "skill.loaded")
+              return (
+                <p className="chat-fact" key={event.seq}>
+                  已使用
+                  {event.data.skillId === "coupon-selection"
+                    ? "优惠核对"
+                    : "选餐比较"}
+                  方法
+                </p>
+              );
+            if (event.type === "memory.recalled") {
+              const matches = event.data.memories as {
+                id: string;
+                summary: string;
+                observedAt: string;
+              }[];
+              return matches.length ? (
+                <details className="chat-memory-fact" key={event.seq}>
+                  <summary>本轮读取了 {matches.length} 条相关记忆</summary>
+                  {matches.map((m) => (
+                    <p key={m.id}>
+                      {m.summary}
+                      <small> · {timestamp(m.observedAt)}</small>
+                    </p>
+                  ))}
+                </details>
+              ) : null;
+            }
+            if (event.type === "profile.changed")
+              return (
+                <p className="chat-fact" key={event.seq}>
+                  长期偏好已更新，请按新偏好重新发起推荐。
+                </p>
+              );
             return null;
           })}
           {running &&
@@ -556,6 +748,12 @@ export default function ChatPanel({
               </span>
             </div>
           )}
+          {["FAILED", "CANCELLED"].includes(runState) &&
+            (lastState?.data.message || view.data?.run?.errorMessage) && (
+              <p className="chat-notice" role="status">
+                {lastState?.data.message || view.data?.run?.errorMessage}
+              </p>
+            )}
         </div>
         <div className="chat-compose-wrap">
           {notice && (

@@ -420,3 +420,62 @@
 .chat-compose select {
   width: auto;
 }
+.agent-preference-card {
+  max-width: 620px;
+  background: #f8faef;
+  border: 1px solid #dfe7cc;
+  border-radius: 20px;
+  padding: 24px;
+  margin: 18px 0;
+  color: #3e5138;
+}
+.agent-preference-card h3 {
+  margin: 10px 0 16px;
+  font-size: 19px;
+}
+.agent-preference-card p {
+  font-size: 13px;
+  line-height: 1.9;
+  margin: 6px 0;
+}
+.agent-preference-card small {
+  display: block;
+  color: #727e65;
+  line-height: 1.8;
+}
+.agent-preference-card .agent-card-actions {
+  margin-top: 20px;
+}
+.chat-fact {
+  font-size: 11px;
+  color: #7a856f;
+  margin: 8px 0;
+  padding-left: 9px;
+}
+.chat-memory-fact {
+  max-width: 620px;
+  border: 1px solid #e6eadf;
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 14px 0;
+  color: #65755b;
+  font-size: 12px;
+}
+.chat-memory-fact summary {
+  cursor: pointer;
+}
+.chat-memory-fact p {
+  font-size: 12px;
+  line-height: 1.8;
+}
+@media (max-width: 600px) {
+  .agent-preference-card {
+    padding: 18px;
+  }
+  .agent-preference-card h3 {
+    font-size: 17px;
+  }
+  .agent-preference-card .agent-card-actions {
+    grid-template-columns: 1fr;
+  }
+}

@@ -16,18 +16,21 @@ public class AgentConversationController {
   private final AgentCardService cards;
   private final AgentEventStreams streams;
   private final AgentCheckoutService checkout;
+  private final PreferenceProposalService proposals;
 
   public AgentConversationController(
       AgentRunService runs,
       AgentStore store,
       AgentCardService cards,
       AgentEventStreams streams,
-      AgentCheckoutService checkout) {
+      AgentCheckoutService checkout,
+      PreferenceProposalService proposals) {
     this.runs = runs;
     this.store = store;
     this.cards = cards;
     this.streams = streams;
     this.checkout = checkout;
+    this.proposals = proposals;
   }
 
   @GetMapping("/conversations")
@@ -60,6 +63,8 @@ public class AgentConversationController {
         cards.list(user.id(), id),
         "constraints",
         store.constraints(id),
+        "proposals",
+        proposals.list(user.id(), id),
         "run",
         latest == null ? null : runs.view(latest));
   }

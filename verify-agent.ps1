@@ -1,4 +1,4 @@
-param([ValidateSet('offline','integration','engine','m2b','live','faults','delivery','auth')][string]$Mode='offline')
+param([ValidateSet('offline','integration','engine','m2b','live','faults','delivery','auth','specifications')][string]$Mode='offline')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 function Invoke-AgentCheck([string]$Name,[scriptblock]$Action) {
@@ -24,6 +24,8 @@ if ($Mode -eq 'offline') {
     Invoke-AgentCheck 'Actual Agent/Java loop with a controlled local model (no real key)' { & node scripts\verify-agent-engine.mjs }
 } elseif ($Mode -eq 'm2b') {
     Invoke-AgentCheck 'M2B actual graph/engine, restart, memory controls and wallet' { & node scripts\verify-m2b-engine.mjs }
+} elseif ($Mode -eq 'specifications') {
+    Invoke-AgentCheck 'Merchant configurable specifications, user combinations and existing Agent tools' { & node scripts\verify-specifications.mjs }
 } elseif ($Mode -eq 'auth') {
     Invoke-AgentCheck 'Public signup, merchant onboarding, identity switching and real response-loss recovery' { & node scripts\verify-auth.mjs }
 } elseif ($Mode -eq 'delivery') {

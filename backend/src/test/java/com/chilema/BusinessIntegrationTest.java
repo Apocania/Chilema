@@ -78,6 +78,8 @@ class BusinessIntegrationTest {
   @Autowired MerchantOnboardingService accountOnboarding;
   @Autowired SessionService userSessions;
   @Autowired MerchantService merchantCatalog;
+  @Autowired ProductSpecifications specifications;
+  @Autowired CatalogService catalog;
 
   private AuthRequests.Registration registration(boolean merchant) {
     return new AuthRequests.Registration(
@@ -85,6 +87,235 @@ class BusinessIntegrationTest {
         "注册验收用户",
         "registration-test-password",
         merchant ? new AuthRequests.Store("注册验收店", "轻食", "注册与开店验证") : null);
+  }
+
+  private ProductSpecifications.Option specOption(String label) {
+    return new ProductSpecifications.Option(UUID.randomUUID(), label);
+  }
+
+  private List<Map<String, Object>> variantRows(long product) {
+    return jdbc.queryForList(
+        "SELECT s.*,i.on_hand,i.reserved FROM skus s JOIN inventory i ON i.sku_id=s.id WHERE"
+            + " s.product_id=? AND s.combination_key IS NOT NULL ORDER BY s.id",
+        product);
+  }
+
+  private ProductSpecifications.Variant savedVariant(Map<String, Object> row, int stock) {
+    return new ProductSpecifications.Variant(
+        n(row, "id"),
+        ProductSpecifications.values(json, row.get("spec_values")),
+        n(row, "price"),
+        stock,
+        bool(row, "sellable"),
+        (int) n(row, "on_hand"),
+        n(row, "version"));
+  }
+
+  @Test
+  void combinationsKeepSkuIdentityAndSoldInventoryAcrossRegenerationAndRefund() {
+    long seller = n(db.userByName("merchant1"), "id"), buyer = newUser();
+    long product =
+        n(
+            merchantCatalog.createProduct(
+                seller,
+                1,
+                new MerchantRequests.CreateProduct(
+                    "组合验收奶茶",
+                    "组合及库存验收",
+                    "饮品",
+                    "茶",
+                    "tea",
+                    true,
+                    "原规格",
+                    500,
+                    7,
+                    null,
+                    true,
+                    List.of("茶", "乳制品"))),
+            "id");
+    try {
+      var sizes =
+          new ProductSpecifications.Group("PORTION", List.of(specOption("中杯"), specOption("大杯")));
+      var sugars =
+          new ProductSpecifications.Group("SWEETNESS", List.of(specOption("无糖"), specOption("半糖")));
+      var initial = new ArrayList<ProductSpecifications.Variant>();
+      for (var size : sizes.options())
+        for (var sugar : sugars.options())
+          initial.add(
+              new ProductSpecifications.Variant(
+                  null,
+                  Map.of("PORTION", size.id().toString(), "SWEETNESS", sugar.id().toString()),
+                  1500,
+                  4,
+                  true,
+                  null,
+                  null));
+      specifications.update(
+          seller, 1, product, new ProductSpecifications.Update(0, List.of(sizes, sugars), initial));
+      var before = variantRows(product);
+      assertEquals(4, before.size());
+      assertEquals(1500, n(behavior.productEvidence(product), "catalogPrice"));
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              "SELECT COUNT(*) FROM skus WHERE product_id=? AND combination_key IS NULL AND"
+                  + " sellable=TRUE",
+              Integer.class,
+              product));
+      var cart = shop.cart(buyer);
+      shop.change(
+          buyer, new Requests.CartChange(n(cart, "version"), n(before.get(0), "id"), 1, "", false));
+      shop.change(
+          buyer,
+          new Requests.CartChange(
+              n(shop.cart(buyer), "version"), n(before.get(1), "id"), 1, "", false));
+      var quote =
+          shop.quote(buyer, new Requests.Quote(n(db.addresses(buyer).getFirst(), "id"), null));
+      var order =
+          orders.place(
+              buyer,
+              id(),
+              new Requests.PlaceOrder(s(quote, "quoteId"), n(shop.cart(buyer), "version")));
+      var paid = orders.pay(buyer, s(order, "id"), id());
+      String snapshot = json.write(paid.get("snapshot"));
+      assertEquals(2, json.items(json.read(snapshot)).size());
+      var renamed =
+          new ProductSpecifications.Group(
+              "PORTION",
+              List.of(
+                  new ProductSpecifications.Option(sizes.options().get(0).id(), "标准杯"),
+                  sizes.options().get(1)));
+      specifications.update(
+          seller,
+          1,
+          product,
+          new ProductSpecifications.Update(
+              1,
+              List.of(renamed, sugars),
+              before.stream().map(row -> savedVariant(row, 4)).toList()));
+      var after = variantRows(product);
+      assertEquals(
+          before.stream().map(row -> n(row, "id")).toList(),
+          after.stream().map(row -> n(row, "id")).toList());
+      assertEquals(3, n(after.get(0), "on_hand")); // A stale editor must not restore the sold unit.
+      assertEquals(3, n(after.get(1), "on_hand"));
+      assertEquals(snapshot, json.write(orders.get(buyer, s(order, "id")).get("snapshot")));
+      orders.cancel(buyer, s(order, "id"), id());
+      assertEquals(50000, db.balance(buyer));
+      assertEquals(4, n(variantRows(product).getFirst(), "on_hand"));
+      projection.project(buyer);
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              "SELECT COUNT(*) FROM profile_features WHERE user_id=? AND feature_key='SPICE' AND"
+                  + " active=TRUE",
+              Integer.class,
+              buyer));
+    } finally {
+      jdbc.update("UPDATE products SET active=FALSE WHERE id=?", product);
+      catalog.evictMenu(1);
+    }
+  }
+
+  @Test
+  void specificationChangesRollbackWhenStockIsReservedOrConfigurationIsStale() {
+    long seller = n(db.userByName("merchant1"), "id"), buyer = newUser();
+    long product =
+        n(
+            merchantCatalog.createProduct(
+                seller,
+                1,
+                new MerchantRequests.CreateProduct(
+                    "规格竞争验收饭",
+                    "预占与配置竞争",
+                    "测试",
+                    "",
+                    "rice",
+                    true,
+                    "标准份",
+                    2200,
+                    2,
+                    null,
+                    true,
+                    List.of("大米"))),
+            "id");
+    String orderId = null;
+    try {
+      var option = specOption("微辣");
+      var groups = List.of(new ProductSpecifications.Group("SPICE", List.of(option)));
+      var initial =
+          new ProductSpecifications.Variant(
+              null, Map.of("SPICE", option.id().toString()), 2200, 2, true, null, null);
+      specifications.update(
+          seller, 1, product, new ProductSpecifications.Update(0, groups, List.of(initial)));
+      var row = variantRows(product).getFirst();
+      shop.change(
+          buyer,
+          new Requests.CartChange(n(shop.cart(buyer), "version"), n(row, "id"), 1, "", false));
+      var quote =
+          shop.quote(buyer, new Requests.Quote(n(db.addresses(buyer).getFirst(), "id"), null));
+      orderId =
+          s(
+              orders.place(
+                  buyer,
+                  id(),
+                  new Requests.PlaceOrder(s(quote, "quoteId"), n(shop.cart(buyer), "version"))),
+              "id");
+      assertEquals(
+          "INVENTORY_BELOW_RESERVED",
+          assertThrows(
+                  ApiException.class,
+                  () ->
+                      specifications.update(
+                          seller,
+                          1,
+                          product,
+                          new ProductSpecifications.Update(
+                              1, groups, List.of(savedVariant(row, 0)))))
+              .code);
+      assertEquals(1, n(db.product(product), "spec_version"));
+      assertEquals(2, n(variantRows(product).getFirst(), "on_hand"));
+      assertEquals(
+          "SPECIFICATION_CHANGED",
+          assertThrows(
+                  ApiException.class,
+                  () ->
+                      specifications.update(
+                          seller,
+                          1,
+                          product,
+                          new ProductSpecifications.Update(
+                              0, groups, List.of(savedVariant(row, 2)))))
+              .code);
+      assertEquals(
+          "DUPLICATE_VARIANT",
+          assertThrows(
+                  ApiException.class,
+                  () ->
+                      specifications.update(
+                          seller,
+                          1,
+                          product,
+                          new ProductSpecifications.Update(
+                              1, groups, List.of(savedVariant(row, 2), savedVariant(row, 2)))))
+              .code);
+      assertEquals(
+          "STORE_FORBIDDEN",
+          assertThrows(
+                  ApiException.class,
+                  () ->
+                      specifications.update(
+                          buyer,
+                          1,
+                          product,
+                          new ProductSpecifications.Update(
+                              1, groups, List.of(savedVariant(row, 2)))))
+              .code);
+    } finally {
+      if (orderId != null) orders.cancel(buyer, orderId, id());
+      jdbc.update("UPDATE products SET active=FALSE WHERE id=?", product);
+      catalog.evictMenu(1);
+    }
   }
 
   @Test
@@ -279,7 +510,7 @@ class BusinessIntegrationTest {
   }
 
   @Test
-  void mealConditionsAreEnforcedByTheEngineAndUnknownAttributesDoNotPass() {
+  void tasteMatchingIsDelegatedWhileIngredientExclusionsRemainEnforced() {
     long user = newUser();
     var run = agentTask(user);
     agentResult(
@@ -306,12 +537,29 @@ class BusinessIntegrationTest {
         agentTools.execute(
             s(run, "id"),
             new AgentRequests.Tool(n(run, "leaseVersion"), id(), "quote_selection", arguments));
+    assertEquals("SUCCEEDED", refusal.get("outcome"));
+    agentResult(
+        run,
+        "set_meal_constraints",
+        map(
+            "maxSpiceLevel",
+            0,
+            "excludedIngredients",
+            List.of("辣椒"),
+            "mealPeriod",
+            "LUNCH",
+            "latestArrivalAt",
+            null));
+    refusal =
+        agentTools.execute(
+            s(run, "id"),
+            new AgentRequests.Tool(n(run, "leaseVersion"), id(), "quote_selection", arguments));
     assertEquals("DIETARY_CONFLICT", ((Map<?, ?>) refusal.get("result")).get("code"));
     assertEquals(
-        0,
+        1,
         jdbc.queryForObject(
             "SELECT COUNT(*) FROM agent_drafts WHERE run_id=?", Integer.class, s(run, "id")));
-    jdbc.update("UPDATE products SET spice_level=NULL WHERE id=103");
+    jdbc.update("UPDATE products SET ingredients_known=FALSE WHERE id=103");
     try {
       refusal =
           agentTools.execute(
@@ -319,7 +567,7 @@ class BusinessIntegrationTest {
               new AgentRequests.Tool(n(run, "leaseVersion"), id(), "quote_selection", arguments));
       assertEquals("ATTRIBUTE_UNKNOWN", ((Map<?, ?>) refusal.get("result")).get("code"));
     } finally {
-      jdbc.update("UPDATE products SET spice_level=2 WHERE id=103");
+      jdbc.update("UPDATE products SET ingredients_known=TRUE WHERE id=103");
     }
     agentRuns.cancel(user, s(run, "conversationId"));
   }

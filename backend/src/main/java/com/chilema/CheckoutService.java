@@ -53,6 +53,9 @@ public class CheckoutService {
           n(sku, "available") >= quantity,
           "OUT_OF_STOCK",
           Objects.toString(sku.get("product_name"), "餐品") + "库存不足");
+      var specificationGroups = ProductSpecifications.groups(json, sku.get("spec_groups"));
+      var specificationValues = ProductSpecifications.values(json, sku.get("spec_values"));
+      ProductSpecifications.validateSelection(specificationGroups, specificationValues);
       items.add(
           map(
               "skuId",
@@ -65,8 +68,12 @@ public class CheckoutService {
               s(store, "category"),
               "tags",
               s(sku, "tags"),
-              "spiceLevel",
-              sku.get("spice_level"),
+              "specValues",
+              specificationValues,
+              "specGroups",
+              specificationGroups,
+              "specVersion",
+              n(sku, "spec_version"),
               "ingredientsKnown",
               bool(sku, "ingredients_known"),
               "ingredients",

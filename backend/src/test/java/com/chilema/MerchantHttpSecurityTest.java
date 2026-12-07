@@ -30,6 +30,7 @@ class MerchantHttpSecurityTest {
   @Autowired MockMvc mvc;
   @MockitoBean Db db;
   @MockitoBean MerchantService merchant;
+  @MockitoBean ProductSpecifications specifications;
 
   @Test
   void merchantEndpointsRejectAnonymousAndConsumers() throws Exception {

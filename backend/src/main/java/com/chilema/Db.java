@@ -41,8 +41,8 @@ public interface Db {
 
   @Select(
       "SELECT COUNT(*) FROM products p JOIN skus s ON s.product_id=p.id JOIN inventory i ON"
-          + " i.sku_id=s.id WHERE p.store_id=#{storeId} AND p.active=TRUE AND s.price>0 AND"
-          + " i.on_hand>i.reserved")
+          + " i.sku_id=s.id WHERE p.store_id=#{storeId} AND p.active=TRUE AND s.sellable=TRUE AND"
+          + " s.price>0 AND i.on_hand>i.reserved")
   int availableStoreSkus(long storeId);
 
   @Select("SELECT id FROM users WHERE id=#{id} FOR UPDATE")
@@ -180,10 +180,11 @@ public interface Db {
 
   @Select(
       "SELECT p.id product_id,p.store_id,p.name product_name,p.description,p.category,p.tags,"
-          + "p.image,p.active,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,"
-          + "s.id sku_id,s.name sku_name,s.price,s.version,i.on_hand,i.reserved,"
-          + "i.on_hand-i.reserved available FROM products p JOIN skus s ON p.id=s.product_id JOIN"
-          + " inventory i ON i.sku_id=s.id WHERE p.store_id=#{storeId} ORDER BY p.id,s.id")
+          + "p.image,p.active,p.spec_groups,p.spec_version,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
+          + " sku_id,s.name"
+          + " sku_name,s.spec_values,s.combination_key,s.sellable,s.price,s.version,i.on_hand,i.reserved,i.on_hand-i.reserved"
+          + " available FROM products p JOIN skus s ON p.id=s.product_id JOIN inventory i ON"
+          + " i.sku_id=s.id WHERE p.store_id=#{storeId} ORDER BY p.id,s.id")
   List<Map<String, Object>> merchantCatalog(long storeId);
 
   @Select("SELECT * FROM orders WHERE store_id=#{storeId} ORDER BY created_at DESC LIMIT 100")
@@ -231,18 +232,21 @@ public interface Db {
 
   @Select(
       "SELECT p.id product_id,p.store_id,p.name"
-          + " product_name,p.description,p.category,p.tags,p.image,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
-          + " sku_id,s.name sku_name,s.price,s.version,i.on_hand-i.reserved available FROM products"
-          + " p JOIN skus s ON p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE"
-          + " p.active=TRUE AND (#{storeId} IS NULL OR p.store_id=#{storeId}) AND (#{search}='' OR"
-          + " p.name LIKE CONCAT('%',#{search},'%') OR p.tags LIKE CONCAT('%',#{search},'%')) ORDER"
+          + " product_name,p.description,p.category,p.tags,p.image,p.spec_groups,p.spec_version,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
+          + " sku_id,s.name sku_name,s.spec_values,s.price,s.version,i.on_hand-i.reserved available"
+          + " FROM products p JOIN skus s ON p.id=s.product_id JOIN inventory i ON i.sku_id=s.id"
+          + " WHERE p.active=TRUE AND s.sellable=TRUE AND (#{storeId} IS NULL OR"
+          + " p.store_id=#{storeId}) AND (#{search}='' OR p.name LIKE CONCAT('%',#{search},'%') OR"
+          + " p.tags LIKE CONCAT('%',#{search},'%') OR s.name LIKE CONCAT('%',#{search},'%')) ORDER"
           + " BY p.id,s.id")
   List<Map<String, Object>> menu(@Param("storeId") Long storeId, @Param("search") String search);
 
   @Select(
       "SELECT p.id product_id,p.store_id,p.name"
-          + " product_name,p.description,p.category,p.tags,p.image,p.active,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
-          + " sku_id,s.name sku_name,s.price,s.version,i.on_hand,i.reserved,i.on_hand-i.reserved"
+          + " product_name,p.description,p.category,p.tags,p.image,(p.active AND s.sellable)"
+          + " active,p.spec_groups,p.spec_version,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
+          + " sku_id,s.name"
+          + " sku_name,s.spec_values,s.combination_key,s.price,s.version,i.on_hand,i.reserved,i.on_hand-i.reserved"
           + " available FROM skus s JOIN products p ON p.id=s.product_id JOIN inventory i ON"
           + " i.sku_id=s.id WHERE s.id=#{id} FOR UPDATE")
   Map<String, Object> lockSku(long id);
@@ -255,7 +259,8 @@ public interface Db {
 
   @Select(
       "SELECT c.sku_id,c.quantity,c.note,s.price,s.name sku_name,s.version,p.id product_id,p.name"
-          + " product_name,p.store_id,p.category,p.tags,p.image,p.active,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,i.on_hand-i.reserved"
+          + " product_name,p.store_id,p.category,p.tags,p.image,(p.active AND s.sellable)"
+          + " active,p.spec_groups,p.spec_version,s.spec_values,p.ingredients,p.ingredients_known,p.attributes_version,i.on_hand-i.reserved"
           + " available FROM cart_items c JOIN skus s ON s.id=c.sku_id JOIN products p ON"
           + " p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE c.user_id=#{id} ORDER BY"
           + " c.sku_id")

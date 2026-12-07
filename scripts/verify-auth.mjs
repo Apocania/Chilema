@@ -237,7 +237,6 @@ async function createMenu(p, store) {
   const product = "注册闭环鸡肉饭" + suffix;
   await p.locator("#np-name").fill(product);
   await p.locator("#np-desc").fill("注册商家维护并交付的鸡肉饭");
-  await p.locator("#np-spice").selectOption("0");
   await p.locator("#np-ingredients").fill("鸡肉,大米");
   await p.getByRole("button", { name: "创建并上架", exact: true }).click();
   await p

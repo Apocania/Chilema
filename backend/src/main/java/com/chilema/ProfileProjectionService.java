@@ -169,7 +169,6 @@ public class ProfileProjectionService {
     var values = new LinkedHashMap<String, String>();
     if (info.get("storeCategory") != null) values.put("CATEGORY", s(info, "storeCategory"));
     if (n(info, "storeId") > 0) values.put("STORE", Long.toString(n(info, "storeId")));
-    if (info.get("spiceLevel") != null) values.put("SPICE", Long.toString(n(info, "spiceLevel")));
     long price = info.get("price") != null ? n(info, "price") : n(info, "catalogPrice");
     if (price > 0)
       values.put("PRICE_BAND", price <= 2000 ? "BUDGET" : price <= 3000 ? "STANDARD" : "PREMIUM");

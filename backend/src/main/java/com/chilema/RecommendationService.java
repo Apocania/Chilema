@@ -67,13 +67,13 @@ public class RecommendationService {
               + product.get("tags")
               + product.get("category")
               + s(shop, "category");
-      if (!haystack.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) continue;
       for (var sku : (List<Map<String, Object>>) product.get("skus")) {
+        if (!(haystack + sku.get("name"))
+            .toLowerCase(Locale.ROOT)
+            .contains(query.toLowerCase(Locale.ROOT))) continue;
         if (n(sku, "available") < 1) continue;
         var item =
             map(
-                "spiceLevel",
-                product.get("spiceLevel"),
                 "ingredientsKnown",
                 product.get("ingredientsKnown"),
                 "ingredients",
@@ -116,9 +116,6 @@ public class RecommendationService {
                 switch (key) {
                   case "CATEGORY" -> value.equals(s(shop, "category"));
                   case "STORE" -> value.equals(Long.toString(storeId));
-                  case "SPICE" ->
-                      product.get("spiceLevel") != null
-                          && value.equals(product.get("spiceLevel").toString());
                   case "PRICE_BAND" ->
                       value.equals(
                           price <= 2000 ? "BUDGET" : price <= 3000 ? "STANDARD" : "PREMIUM");
@@ -149,13 +146,6 @@ public class RecommendationService {
               "CATEGORY".equals(s(data, "key")) && s(shop, "category").equals(s(data, "value"));
           if ("STORE".equals(s(data, "key")))
             relevant = Long.toString(storeId).equals(s(data, "value"));
-          if ("SPICE".equals(s(data, "key")))
-            relevant =
-                Objects.equals(Objects.toString(product.get("spiceLevel"), null), s(data, "value"));
-          if ("SPICE_MAX".equals(s(data, "key")))
-            relevant =
-                product.get("spiceLevel") instanceof Number level
-                    && level.longValue() <= Long.parseLong(s(data, "value"));
           if ("PRICE_BAND".equals(s(data, "key")))
             relevant =
                 (price <= 2000 ? "BUDGET" : price <= 3000 ? "STANDARD" : "PREMIUM")
@@ -205,6 +195,10 @@ public class RecommendationService {
                 s(product, "name"),
                 "skuName",
                 s(sku, "name"),
+                "specValues",
+                sku.getOrDefault("specValues", Map.of()),
+                "specGroups",
+                product.getOrDefault("specGroups", List.of()),
                 "storeName",
                 s(shop, "name"),
                 "category",

@@ -189,7 +189,7 @@ class MerchantServiceTest {
             "香辣鸡腿饭", "招牌辣饭", "招牌菜", "微辣", "rice", true, 1, true, List.of("鸡肉", "大米", "辣椒"));
     var resChanged = service.updateProduct(10L, 1L, 101L, changed);
     assertEquals(3L, n(resChanged, "attributesVersion"));
-    assertEquals(1, resChanged.get("spiceLevel"));
+    assertFalse(resChanged.containsKey("spiceLevel"));
     assertEquals(true, resChanged.get("ingredientsKnown"));
     assertEquals(List.of("鸡肉", "大米", "辣椒"), resChanged.get("ingredients"));
 

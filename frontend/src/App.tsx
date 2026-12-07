@@ -54,6 +54,7 @@ import type {
   User,
 } from "./types";
 import { FoodArt } from "./FoodArt";
+import SkuSelector from "./SkuSelector";
 import ChatPanel from "./ChatPanel";
 import { Fees } from "./CheckoutFees";
 import ProfilePanel from "./ProfilePanel";
@@ -1171,23 +1172,12 @@ function Application({ auth }: { auth: AuthState }) {
                 <span key={t}>{t}</span>
               ))}
             </div>
-            <label className="field-label">选择规格</label>
-            <div className="sku-list">
-              {product.skus.map((s) => (
-                <button
-                  key={s.id}
-                  disabled={s.available === 0}
-                  className={skuId === s.id ? "selected" : ""}
-                  onClick={() => setSkuId(s.id)}
-                >
-                  <span>
-                    {s.name}
-                    {s.available === 0 ? " · 售罄" : ""}
-                  </span>
-                  <b>{money(s.price)}</b>
-                </button>
-              ))}
-            </div>
+            <SkuSelector
+              key={product.id}
+              product={product}
+              skuId={skuId}
+              onChange={setSkuId}
+            />
             <label className="field-label" htmlFor="dish-note">
               餐品备注
             </label>

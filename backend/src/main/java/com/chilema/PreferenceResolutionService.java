@@ -67,20 +67,12 @@ public class PreferenceResolutionService {
   }
 
   public void validate(Map<String, Object> snapshot, Map<String, Object> constraints) {
-    Object maximum = constraints.get("maxSpiceLevel");
     @SuppressWarnings("unchecked")
     List<String> excluded =
         (List<String>) constraints.getOrDefault("excludedIngredients", List.of());
     @SuppressWarnings("unchecked")
     var items = (List<Map<String, Object>>) snapshot.get("items");
     for (var item : items) {
-      if (maximum != null) {
-        require(item.get("spiceLevel") != null, "ATTRIBUTE_UNKNOWN", "餐品辣度未明确，暂不能确认符合要求");
-        require(
-            n(item, "spiceLevel") <= ((Number) maximum).longValue(),
-            "DIETARY_CONFLICT",
-            "餐品辣度不符合本次要求");
-      }
       if (!excluded.isEmpty()) {
         require(bool(item, "ingredientsKnown"), "ATTRIBUTE_UNKNOWN", "餐品食材信息不完整，暂不能确认排除要求");
         @SuppressWarnings("unchecked")

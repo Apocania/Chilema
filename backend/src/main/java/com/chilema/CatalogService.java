@@ -55,7 +55,7 @@ public class CatalogService {
         row.get("fulfillment_mode") == null ? "SIMULATED" : s(row, "fulfillment_mode"));
   }
 
-  private static final String MENU_CACHE_PREFIX = "chilema:menu:v2:";
+  private static final String MENU_CACHE_PREFIX = "chilema:menu:v3:";
 
   public void evictMenu(long storeId) {
     try {
@@ -115,11 +115,16 @@ public class CatalogService {
                       "category",
                       s(row, "category"),
                       "tags",
-                      Arrays.asList(s(row, "tags").split(",")),
+                      Arrays.stream(s(row, "tags").split(","))
+                          .map(String::trim)
+                          .filter(t -> !t.isEmpty())
+                          .toList(),
                       "image",
                       s(row, "image"),
-                      "spiceLevel",
-                      row.get("spice_level"),
+                      "specGroups",
+                      ProductSpecifications.groups(json, row.get("spec_groups")),
+                      "specVersion",
+                      n(row, "spec_version"),
                       "ingredientsKnown",
                       bool(row, "ingredients_known"),
                       "ingredients",
@@ -138,6 +143,8 @@ public class CatalogService {
               n(row, "sku_id"),
               "name",
               s(row, "sku_name"),
+              "specValues",
+              ProductSpecifications.values(json, row.get("spec_values")),
               "price",
               n(row, "price"),
               "available",

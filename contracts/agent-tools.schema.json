@@ -104,7 +104,7 @@
     {
       "type": "function",
       "name": "set_meal_constraints",
-      "description": "保存本次选餐的辣度上限(0不辣、1微辣、2中辣、3重辣)、排除食材、餐段和最晚到达UTC时间。null/空列表解除对应条件；不会写成长期偏好，预算仍用set_constraints。",
+      "description": "保存本次口味参考(0不辣、1微辣、2中辣、3重辣)、排除食材、餐段和最晚到达UTC时间。辣度由模型匹配商家SKU，Java不校验辣度语义。null/空列表解除对应条件；不会写成长期偏好，预算仍用set_constraints。",
       "strict": true,
       "parameters": {
         "type": "object",

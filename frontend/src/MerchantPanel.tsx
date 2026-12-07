@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { api, ApiError, money, timestamp } from "./api";
 import { FoodArt } from "./FoodArt";
+import SpecificationEditor from "./SpecificationEditor";
 import type {
   MerchantAuditLog,
   MerchantCatalog,
@@ -42,14 +43,6 @@ const IMAGE_OPTIONS = [
   { value: "lime", label: "果茶" },
 ] as const;
 
-const SPICE_OPTIONS = [
-  { value: "", label: "未声明" },
-  { value: "0", label: "不辣（0 级）" },
-  { value: "1", label: "微辣（1 级）" },
-  { value: "2", label: "中辣（2 级）" },
-  { value: "3", label: "重辣（3 级）" },
-] as const;
-
 const COMMON_INGREDIENTS = [
   "鸡肉",
   "牛肉",
@@ -63,14 +56,6 @@ const COMMON_INGREDIENTS = [
   "葱",
   "蔬菜",
 ] as const;
-
-function formatSpiceLevel(level: number | null | undefined): string {
-  if (level === 0) return "不辣";
-  if (level === 1) return "微辣";
-  if (level === 2) return "中辣";
-  if (level === 3) return "重辣";
-  return "辣度未声明";
-}
 
 function parseIngredientsText(raw: string): string[] {
   const seen = new Set<string>();
@@ -150,7 +135,9 @@ function SkuRow({
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={64}
+          readOnly={Object.keys(sku.specValues ?? {}).length > 0}
         />
+        {sku.enabled === false && <small className="muted">已停售</small>}
       </th>
       <td className="merchant-num">
         <input
@@ -179,7 +166,9 @@ function SkuRow({
           <button
             type="button"
             className={`merchant-small-btn ${skuDirty ? "primary" : ""}`}
-            disabled={busy || !skuDirty || !name.trim() || !priceFen || priceFen < 1}
+            disabled={
+              busy || !skuDirty || !name.trim() || !priceFen || priceFen < 1
+            }
             onClick={() => {
               if (!priceFen || priceFen < 1) return;
               onMutate(async () => {
@@ -198,10 +187,13 @@ function SkuRow({
             disabled={busy || !invDirty || parsedOnHand < 0}
             onClick={() => {
               onMutate(async () => {
-                await api(`/merchant/stores/${storeId}/skus/${sku.id}/inventory`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ onHand: parsedOnHand }),
-                });
+                await api(
+                  `/merchant/stores/${storeId}/skus/${sku.id}/inventory`,
+                  {
+                    method: "PATCH",
+                    body: JSON.stringify({ onHand: parsedOnHand }),
+                  },
+                );
               }, `已调整「${sku.name}」总库存为 ${parsedOnHand}`);
             }}
           >
@@ -222,18 +214,16 @@ function ProductBlock({
   storeId: number;
   product: MerchantProduct;
   busy: boolean;
-  onMutate: (fn: () => Promise<void>, successMessage: string) => void;
+  onMutate: (fn: () => Promise<void>, successMessage: string) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
+  const [configuring, setConfiguring] = useState(false);
   const [addingSku, setAddingSku] = useState(false);
   const [name, setName] = useState(product.name);
   const [category, setCategory] = useState(product.category);
   const [description, setDescription] = useState(product.description);
   const [tags, setTags] = useState(product.tags.join(","));
   const [image, setImage] = useState(product.image);
-  const [spiceLevel, setSpiceLevel] = useState(
-    product.spiceLevel == null ? "" : String(product.spiceLevel),
-  );
   const [ingredientsText, setIngredientsText] = useState(
     (product.ingredients ?? []).join("、"),
   );
@@ -247,7 +237,6 @@ function ProductBlock({
     setDescription(product.description);
     setTags(product.tags.join(","));
     setImage(product.image);
-    setSpiceLevel(product.spiceLevel == null ? "" : String(product.spiceLevel));
     setIngredientsText((product.ingredients ?? []).join("、"));
   }, [product]);
 
@@ -273,15 +262,12 @@ function ProductBlock({
             </h3>
             <p>
               {product.category}
-              {product.tags.length > 0 ? ` · ${product.tags.join(" / ")}` : ""} ·{" "}
-              {product.description}
+              {product.tags.length > 0
+                ? ` · ${product.tags.join(" / ")}`
+                : ""}{" "}
+              · {product.description}
             </p>
             <div className="merchant-dietary-meta">
-              <span
-                className={`merchant-dietary-pill ${product.spiceLevel == null ? "unknown" : ""}`}
-              >
-                {formatSpiceLevel(product.spiceLevel)}
-              </span>
               <span
                 className={`merchant-dietary-pill ${product.ingredientsKnown ? "" : "unknown"}`}
               >
@@ -301,35 +287,50 @@ function ProductBlock({
           >
             {editing ? "收起编辑" : "编辑菜品"}
           </button>
+          {!product.specGroups?.length && (
+            <button
+              type="button"
+              className="merchant-small-btn"
+              disabled={busy}
+              onClick={() => setAddingSku((v) => !v)}
+            >
+              {addingSku ? "取消规格" : "+ 新增规格"}
+            </button>
+          )}
           <button
             type="button"
             className="merchant-small-btn"
             disabled={busy}
-            onClick={() => setAddingSku((v) => !v)}
+            onClick={() => setConfiguring((v) => !v)}
           >
-            {addingSku ? "取消规格" : "+ 新增规格"}
+            {configuring ? "收起规格配置" : "配置规格"}
           </button>
           <button
             type="button"
             className="merchant-small-btn"
             disabled={busy}
             onClick={() =>
-              onMutate(async () => {
-                await api(`/merchant/stores/${storeId}/products/${product.id}`, {
-                  method: "PATCH",
-                  body: JSON.stringify({
-                    name: product.name,
-                    description: product.description,
-                    category: product.category,
-                    tags: product.tags.join(","),
-                    image: product.image,
-                    active: !product.active,
-                    spiceLevel: product.spiceLevel,
-                    ingredientsKnown: product.ingredientsKnown,
-                    ingredients: product.ingredients,
-                  }),
-                });
-              }, `菜品「${product.name}」已${product.active ? "下架" : "上架"}`)
+              onMutate(
+                async () => {
+                  await api(
+                    `/merchant/stores/${storeId}/products/${product.id}`,
+                    {
+                      method: "PATCH",
+                      body: JSON.stringify({
+                        name: product.name,
+                        description: product.description,
+                        category: product.category,
+                        tags: product.tags.join(","),
+                        image: product.image,
+                        active: !product.active,
+                        ingredientsKnown: product.ingredientsKnown,
+                        ingredients: product.ingredients,
+                      }),
+                    },
+                  );
+                },
+                `菜品「${product.name}」已${product.active ? "下架" : "上架"}`,
+              )
             }
           >
             {product.active ? "下架" : "重新上架"}
@@ -340,7 +341,11 @@ function ProductBlock({
       {editing && (
         <form
           className="merchant-form-panel"
-          style={{ border: 0, borderBottom: "1px solid #ebf0e7", borderRadius: 0 }}
+          style={{
+            border: 0,
+            borderBottom: "1px solid #ebf0e7",
+            borderRadius: 0,
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             onMutate(async () => {
@@ -354,7 +359,6 @@ function ProductBlock({
                   tags: tags.trim(),
                   image,
                   active: product.active,
-                  spiceLevel: spiceLevel === "" ? null : Number(spiceLevel),
                   ingredientsKnown: items.length > 0,
                   ingredients: items,
                 }),
@@ -385,7 +389,9 @@ function ProductBlock({
               />
             </div>
             <div className="merchant-field">
-              <label htmlFor={`prod-tags-${product.id}`}>标签（逗号分隔）</label>
+              <label htmlFor={`prod-tags-${product.id}`}>
+                标签（逗号分隔）
+              </label>
               <input
                 id={`prod-tags-${product.id}`}
                 value={tags}
@@ -407,20 +413,6 @@ function ProductBlock({
                 ))}
               </select>
             </div>
-            <div className="merchant-field">
-              <label htmlFor={`prod-spice-${product.id}`}>辣度声明（供 AI 忌口筛选）</label>
-              <select
-                id={`prod-spice-${product.id}`}
-                value={spiceLevel}
-                onChange={(e) => setSpiceLevel(e.target.value)}
-              >
-                {SPICE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="merchant-field full">
               <label htmlFor={`prod-ing-${product.id}`}>
                 声明配料（顿号或逗号分隔，留空视为未声明）
@@ -432,7 +424,11 @@ function ProductBlock({
                 placeholder="例如：鸡肉、大米、大豆、蔬菜"
                 maxLength={300}
               />
-              <div className="merchant-ingredient-chips" role="group" aria-label="常用配料快捷选择">
+              <div
+                className="merchant-ingredient-chips"
+                role="group"
+                aria-label="常用配料快捷选择"
+              >
                 {COMMON_INGREDIENTS.map((term) => (
                   <button
                     key={term}
@@ -440,7 +436,9 @@ function ProductBlock({
                     className="merchant-ing-chip"
                     aria-pressed={parsedIngredients.includes(term)}
                     onClick={() =>
-                      setIngredientsText((prev) => toggleIngredientText(prev, term))
+                      setIngredientsText((prev) =>
+                        toggleIngredientText(prev, term),
+                      )
                     }
                   >
                     {term}
@@ -467,17 +465,37 @@ function ProductBlock({
             >
               取消
             </button>
-            <button type="submit" className="merchant-btn-primary" disabled={busy}>
+            <button
+              type="submit"
+              className="merchant-btn-primary"
+              disabled={busy}
+            >
               保存菜品信息
             </button>
           </div>
         </form>
       )}
 
-      {addingSku && (
+      {configuring && (
+        <SpecificationEditor
+          key={`${product.id}:${product.specVersion ?? 0}`}
+          product={product}
+          storeId={storeId}
+          onClose={() => setConfiguring(false)}
+          onSaved={async () => {
+            await onMutate(async () => {}, "规格配置已保存，菜单已更新");
+          }}
+        />
+      )}
+
+      {addingSku && !product.specGroups?.length && (
         <form
           className="merchant-form-panel"
-          style={{ border: 0, borderBottom: "1px solid #ebf0e7", borderRadius: 0 }}
+          style={{
+            border: 0,
+            borderBottom: "1px solid #ebf0e7",
+            borderRadius: 0,
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             const priceFen = parseYuanToFen(skuPriceYuan);
@@ -543,7 +561,11 @@ function ProductBlock({
             >
               取消
             </button>
-            <button type="submit" className="merchant-btn-primary" disabled={busy}>
+            <button
+              type="submit"
+              className="merchant-btn-primary"
+              disabled={busy}
+            >
               确认新增规格
             </button>
           </div>
@@ -609,9 +631,8 @@ export default function MerchantPanel({
   const [npName, setNpName] = useState("");
   const [npCategory, setNpCategory] = useState("招牌菜");
   const [npDesc, setNpDesc] = useState("");
-  const [npTags, setNpTags] = useState("不辣");
+  const [npTags, setNpTags] = useState("");
   const [npImage, setNpImage] = useState("rice");
-  const [npSpiceLevel, setNpSpiceLevel] = useState("");
   const [npIngredients, setNpIngredients] = useState("");
   const [npSkuName, setNpSkuName] = useState("标准份");
   const [npPriceYuan, setNpPriceYuan] = useState("22");
@@ -994,7 +1015,11 @@ export default function MerchantPanel({
           )}
 
           <div className="merchant-toolbar">
-            <div className="merchant-filters" role="group" aria-label="订单筛选">
+            <div
+              className="merchant-filters"
+              role="group"
+              aria-label="订单筛选"
+            >
               {(
                 [
                   ["ALL", "全部订单"],
@@ -1094,12 +1119,15 @@ export default function MerchantPanel({
                                 : "请先切为商家接单模式"
                             }
                             onClick={() =>
-                              void mutate(async () => {
-                                await api(
-                                  `/merchant/stores/${activeStore.id}/orders/${order.id}/accept`,
-                                  { method: "POST" },
-                                );
-                              }, `已接单 #${order.id.slice(0, 8)}`)
+                              void mutate(
+                                async () => {
+                                  await api(
+                                    `/merchant/stores/${activeStore.id}/orders/${order.id}/accept`,
+                                    { method: "POST" },
+                                  );
+                                },
+                                `已接单 #${order.id.slice(0, 8)}`,
+                              )
                             }
                           >
                             <Check size={15} />
@@ -1113,12 +1141,15 @@ export default function MerchantPanel({
                             className="merchant-btn-primary"
                             disabled={busy || !isMerchantMode}
                             onClick={() =>
-                              void mutate(async () => {
-                                await api(
-                                  `/merchant/stores/${activeStore.id}/orders/${order.id}/prepare`,
-                                  { method: "POST" },
-                                );
-                              }, `已开始备餐 #${order.id.slice(0, 8)}`)
+                              void mutate(
+                                async () => {
+                                  await api(
+                                    `/merchant/stores/${activeStore.id}/orders/${order.id}/prepare`,
+                                    { method: "POST" },
+                                  );
+                                },
+                                `已开始备餐 #${order.id.slice(0, 8)}`,
+                              )
                             }
                           >
                             <ChefHat size={15} />
@@ -1132,12 +1163,15 @@ export default function MerchantPanel({
                             className="merchant-btn-primary"
                             disabled={busy || !isMerchantMode}
                             onClick={() =>
-                              void mutate(async () => {
-                                await api(
-                                  `/merchant/stores/${activeStore.id}/orders/${order.id}/dispatch`,
-                                  { method: "POST" },
-                                );
-                              }, `已出餐并通知模拟骑手取餐 #${order.id.slice(0, 8)}`)
+                              void mutate(
+                                async () => {
+                                  await api(
+                                    `/merchant/stores/${activeStore.id}/orders/${order.id}/dispatch`,
+                                    { method: "POST" },
+                                  );
+                                },
+                                `已出餐并通知模拟骑手取餐 #${order.id.slice(0, 8)}`,
+                              )
                             }
                           >
                             <Truck size={15} />
@@ -1212,15 +1246,12 @@ export default function MerchantPanel({
                       skuName: npSkuName.trim(),
                       price: priceFen,
                       onHand: onHandNum,
-                      spiceLevel:
-                        npSpiceLevel === "" ? null : Number(npSpiceLevel),
                       ingredientsKnown: items.length > 0,
                       ingredients: items,
                     }),
                   });
                   setNpName("");
                   setNpDesc("");
-                  setNpSpiceLevel("");
                   setNpIngredients("");
                   setShowNewProduct(false);
                 }, `已上架新菜品「${npName.trim()}」`);
@@ -1303,20 +1334,6 @@ export default function MerchantPanel({
                     required
                   />
                 </div>
-                <div className="merchant-field">
-                  <label htmlFor="np-spice">辣度声明（供 AI 忌口筛选）</label>
-                  <select
-                    id="np-spice"
-                    value={npSpiceLevel}
-                    onChange={(e) => setNpSpiceLevel(e.target.value)}
-                  >
-                    {SPICE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
                 <div className="merchant-field full">
                   <label htmlFor="np-ingredients">
                     声明配料（顿号或逗号分隔，留空视为未声明）
@@ -1338,9 +1355,13 @@ export default function MerchantPanel({
                         key={term}
                         type="button"
                         className="merchant-ing-chip"
-                        aria-pressed={parseIngredientsText(npIngredients).includes(term)}
+                        aria-pressed={parseIngredientsText(
+                          npIngredients,
+                        ).includes(term)}
                         onClick={() =>
-                          setNpIngredients((prev) => toggleIngredientText(prev, term))
+                          setNpIngredients((prev) =>
+                            toggleIngredientText(prev, term),
+                          )
                         }
                       >
                         {term}
@@ -1390,7 +1411,7 @@ export default function MerchantPanel({
                 storeId={activeStore.id}
                 product={product}
                 busy={busy}
-                onMutate={(fn, msg) => void mutate(fn, msg)}
+                onMutate={(fn, msg) => mutate(fn, msg)}
               />
             ))
           )}
@@ -1424,7 +1445,11 @@ export default function MerchantPanel({
                 setErrorMessage("费用字段请输入非负数字（最多两位小数）");
                 return;
               }
-              if (!Number.isInteger(etaMinutes) || etaMinutes < 5 || etaMinutes > 180) {
+              if (
+                !Number.isInteger(etaMinutes) ||
+                etaMinutes < 5 ||
+                etaMinutes > 180
+              ) {
                 setErrorMessage("预计送达时间需在 5–180 分钟之间");
                 return;
               }
@@ -1603,7 +1628,9 @@ export default function MerchantPanel({
             {auditsQuery.isPending ? (
               <p className="hint">正在读取审计记录…</p>
             ) : (auditsQuery.data ?? []).length === 0 ? (
-              <p className="hint">暂无维护记录，修改菜单、库存或处理订单后将自动留痕。</p>
+              <p className="hint">
+                暂无维护记录，修改菜单、库存或处理订单后将自动留痕。
+              </p>
             ) : (
               <div
                 className="merchant-table-wrap"
@@ -1630,7 +1657,9 @@ export default function MerchantPanel({
                           {log.displayName} ({log.username})
                         </td>
                         <td>
-                          <span className="merchant-order-id">{log.action}</span>
+                          <span className="merchant-order-id">
+                            {log.action}
+                          </span>
                         </td>
                         <td>{log.summary}</td>
                       </tr>

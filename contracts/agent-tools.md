@@ -10,7 +10,7 @@
 | list_coupons       | storeId                                         | 券模板、用户券 ID 和领取状态                   |
 | claim_coupon       | couponId（模板 ID）                             | 免费领券，唯一约束去重                         |
 | set_constraints    | budget（分或 null；null 表示不限）              | 按当前任务更新会话预算版本，使旧未支付方案失效 |
-| set_meal_constraints | maxSpiceLevel、excludedIngredients、mealPeriod、latestArrivalAt（UTC） | 保存本次结构化条件，食材/辣度未知不能冒充满足条件；不会写成长期偏好 |
+| set_meal_constraints | maxSpiceLevel、excludedIngredients、mealPeriod、latestArrivalAt（UTC） | 保存本次口味参考与结构化条件；辣度由模型匹配 SKU，食材排除及到达时间仍由引擎复核；不会写成长期偏好 |
 | read_relevant_memory | query、mealPeriod、kind | 当前用户有效记忆 Top-5，最多 5000 字符，附来源及可采用提示 |
 | recommend_menu | query、limit、memoryIds | 硬条件过滤，再按画像、价格及 ETA 排序；返回真实采用的记忆与候选估价 |
 | load_skill | skillId、purpose | 仅读取注册的技能；正文按需加载，同任务固定版本和哈希 |
@@ -20,6 +20,8 @@
 | read_order         | orderId                                         | 查询当前会话绑定订单                           |
 
 items 每项包含 skuId、quantity（1–99）、note。价格、身份、权限、幂等键不由模型填写。预算包含包装配送；Agent 通过 set_constraints 提交最新用户预算，Java 保存预算与版本，quote_selection 不接受自行填写的预算；一次结算一家店；允许免费领券，付款始终由用户点击。
+
+菜单返回商品的 `specGroups`（PORTION / SWEETNESS / SPICE / ICE，各组选项 ID 与显示名）以及每个 SKU 的 `specValues` 映射。一个可售组合对应一个 SKU。模型从商家实际提供的组合中选择 `skuId`，继续调用原 `quote_selection`，不新建组合、不以备注代替不存在的选项。Java 校验组合归属、可售状态、库存、价格和交易，不比较辣度档次。具体配置和版本边界见[商品规格与组合点单](../docs/商品规格与组合点单.md)。
 
 统一工具入口为 `POST /internal/agent-worker/runs/{runId}/tools`，带执行器注入的 leaseVersion、稳定 stepId、name、arguments。Java 校验租约、会话修订、截止时间和归属；为新步骤独立提交 PENDING 记录并扣一次配额，再在业务事务中执行。成功保存 SUCCEEDED；确定的参数或业务拒绝在回滚业务后保存 FAILED；数据库或网络未知结果保持 PENDING，由原 stepId 核实或重试，不能交给模型当作确定失败。
 

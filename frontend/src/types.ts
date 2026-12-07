@@ -26,6 +26,13 @@ export type Sku = {
   name: string;
   price: number;
   available: number;
+  specValues?: SpecValues;
+};
+export type SpecType = "PORTION" | "SWEETNESS" | "SPICE" | "ICE";
+export type SpecValues = Partial<Record<SpecType, string>>;
+export type SpecGroup = {
+  type: SpecType;
+  options: { id: string; label: string }[];
 };
 export type Product = {
   id: number;
@@ -35,7 +42,8 @@ export type Product = {
   category: string;
   tags: string[];
   image: string;
-  spiceLevel?: number | null;
+  specGroups?: SpecGroup[];
+  specVersion?: number;
   ingredientsKnown?: boolean;
   ingredients?: string[];
   attributesVersion?: number;
@@ -143,6 +151,8 @@ export type MerchantSku = {
   onHand: number;
   reserved: number;
   available: number;
+  specValues?: SpecValues;
+  enabled?: boolean;
 };
 export type MerchantProduct = {
   id: number;
@@ -153,7 +163,8 @@ export type MerchantProduct = {
   tags: string[];
   image: string;
   active: boolean;
-  spiceLevel: number | null;
+  specGroups?: SpecGroup[];
+  specVersion?: number;
   ingredientsKnown: boolean;
   ingredients: string[];
   attributesVersion: number;

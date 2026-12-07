@@ -30,7 +30,7 @@ public final class MerchantRequests {
       @NotBlank @Size(max = 64) String skuName,
       @Min(1) @Max(1000000) long price,
       @Min(0) @Max(99999) int onHand,
-      @Min(0) @Max(3) Integer spiceLevel,
+      Integer spiceLevel,
       Boolean ingredientsKnown,
       @Size(max = 30) List<@NotBlank @Size(max = 32) String> ingredients) {}
 
@@ -42,7 +42,7 @@ public final class MerchantRequests {
       @NotBlank @Pattern(regexp = "rice|tomato|beef|soup|salad|sandwich|noodle|tea|lime")
           String image,
       boolean active,
-      @Min(0) @Max(3) Integer spiceLevel,
+      Integer spiceLevel,
       Boolean ingredientsKnown,
       @Size(max = 30) List<@NotBlank @Size(max = 32) String> ingredients) {}
 

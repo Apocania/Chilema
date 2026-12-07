@@ -13,9 +13,20 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/merchant")
 public class MerchantController {
   private final MerchantService merchant;
+  private final ProductSpecifications specifications;
 
-  public MerchantController(MerchantService merchant) {
+  public MerchantController(MerchantService merchant, ProductSpecifications specifications) {
     this.merchant = merchant;
+    this.specifications = specifications;
+  }
+
+  @PutMapping("/stores/{storeId}/products/{productId}/specifications")
+  Object specifications(
+      @AuthenticationPrincipal SecurityConfig.User user,
+      @PathVariable long storeId,
+      @PathVariable long productId,
+      @Valid @RequestBody ProductSpecifications.Update input) {
+    return specifications.update(user.id(), storeId, productId, input);
   }
 
   @GetMapping("/stores")
@@ -32,8 +43,7 @@ public class MerchantController {
   }
 
   @GetMapping("/stores/{storeId}/catalog")
-  Object catalog(
-      @AuthenticationPrincipal SecurityConfig.User user, @PathVariable long storeId) {
+  Object catalog(@AuthenticationPrincipal SecurityConfig.User user, @PathVariable long storeId) {
     return merchant.catalog(user.id(), storeId);
   }
 
@@ -120,8 +130,7 @@ public class MerchantController {
   }
 
   @GetMapping("/stores/{storeId}/audit-logs")
-  Object auditLogs(
-      @AuthenticationPrincipal SecurityConfig.User user, @PathVariable long storeId) {
+  Object auditLogs(@AuthenticationPrincipal SecurityConfig.User user, @PathVariable long storeId) {
     return merchant.auditLogs(user.id(), storeId);
   }
 }

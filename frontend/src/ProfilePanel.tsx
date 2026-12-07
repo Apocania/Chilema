@@ -59,7 +59,7 @@ type Memory = {
 const labels: Record<string, string> = {
   CATEGORY: "餐品类目",
   STORE: "常选店铺",
-  SPICE_MAX: "默认辣度上限",
+  SPICE_MAX: "辣度偏好（供助手参考）",
   SPICE: "常选口味",
   PRICE_MAX: "常用餐费偏好",
   PRICE_BAND: "常选价格",
@@ -252,7 +252,7 @@ export default function ProfilePanel({
               e.preventDefault();
               void patch(
                 { feature: { key, value, scene } },
-                "长期偏好已保存，后续推荐会采用；已有方案请重新核对",
+                "长期偏好已保存，助手选餐会参考；已有方案请重新核对",
               );
             }}
           >

@@ -52,7 +52,7 @@ class DeliveryRuntime extends FaultRuntime {
               name: "set_meal_constraints",
               arguments: JSON.stringify({
                 maxSpiceLevel: fixture.hardSpice,
-                excludedIngredients: [],
+                excludedIngredients: fixture.excludedIngredients ?? [],
                 mealPeriod: null,
                 latestArrivalAt: null,
               }),
@@ -423,9 +423,10 @@ async function cardBoundaries() {
   await coupon.client.cancel(manual);
   pass("手动订单先使用同一张券后 Agent 卡拒付，无第二笔扣款");
 
-  const diet = await r.fixture("商家修改辣度"),
+  const diet = await r.fixture("商家修改配料"),
     dm = await merchant(diet);
   diet.hardSpice = 0;
+  diet.excludedIngredients = ["辣椒"];
   const dc = (await r.card(diet)).card;
   const catalog = await dm.client.request(endpoint(diet) + "/catalog");
   const p = catalog.products.find((x) => x.id === diet.productId);
@@ -445,7 +446,7 @@ async function cardBoundaries() {
   });
   assert.equal((await checkout(diet, dc, 409)).code, "DIETARY_CONFLICT");
   await empty(diet);
-  pass("商家改配料/辣度后付款重新核对硬条件，不能沿用旧卡放行");
+  pass("商家改配料后付款重新核对食材排除条件，不能沿用旧卡放行");
 }
 
 async function modelFailures() {

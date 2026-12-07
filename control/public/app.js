@@ -34,6 +34,8 @@ const icons = {
   scenarios: "M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 15h10",
   load: "M3 19h18M5 15l4-5 4 3 6-9",
   reports: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7",
+  settings:
+    "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",
 };
 const names = {
   overview: "环境总览",
@@ -42,6 +44,7 @@ const names = {
   scenarios: "场景实验",
   load: "性能压测",
   reports: "验收报告",
+  settings: "模型 Settings",
 };
 const state = {
   user: null,
@@ -61,6 +64,8 @@ const state = {
   loading: false,
   load: { scenario: "menu", vus: 5, seconds: 15 },
   error: null,
+  modelSettings: null,
+  modelTesting: false,
 };
 let noticeTimer,
   tickBusy = false;
@@ -136,8 +141,8 @@ function overview() {
     )
   );
 }
-const targetSelect = () =>
-  `<label>数据环境<select id="target"><option value="lab" ${state.target === "lab" ? "selected" : ""}>独立验收</option><option value="dev" ${state.target === "dev" ? "selected" : ""}>日常开发（只读）</option></select></label>`;
+const targetSelect = (settings = false) =>
+  `<label>数据环境<select id="target"><option value="lab" ${state.target === "lab" ? "selected" : ""}>独立验收</option><option value="dev" ${state.target === "dev" ? "selected" : ""}>日常开发${settings ? "" : "（只读）"}</option></select></label>`;
 const short = (v) => {
   const text = typeof v === "object" ? JSON.stringify(v) : String(v ?? "NULL");
   return text.length > 65 ? text.slice(0, 65) + "…" : text;
@@ -237,6 +242,15 @@ function reportsView() {
     )
   );
 }
+function modelSettingsView() {
+  const m = state.modelSettings;
+  const input = (name, label, type = "text", min = "", max = "") =>
+    `<label>${label}<input name="${name}" type="${type}" value="${esc(m?.[name] ?? "")}" ${min ? `min="${min}"` : ""} ${max ? `max="${max}"` : ""} required></label>`;
+  return `<div class="page-title"><h1>模型与 Agent</h1><p>配置对话选餐使用的模型，验证完整工具调用能力。</p></div><section class="panel"><div class="toolbar">${targetSelect(true)}<button data-action="model-reload">读取配置</button></div>${m ? `<form id="model-form" autocomplete="off"><div class="two-col"><label>API 协议<select name="protocol"><option value="chat_completions" ${m.protocol === "chat_completions" ? "selected" : ""}>Chat Completions 兼容</option><option value="responses" ${m.protocol === "responses" ? "selected" : ""}>Responses</option></select></label>${input("baseUrl", "API Base URL", "url")}${input("model", "模型名称")}<label>API Key<input name="apiKey" type="password" autocomplete="off" placeholder="${m.hasKey ? "本次运行已配置，留空保留" : "仅本次运行有效，停止或重启后需重新输入"}"></label>${input("requestTimeout", "单次请求超时（秒）", "number", 5, 120)}${input("maxOutputTokens", "最大输出 Token", "number", 256, 16384)}${input("maxTurns", "单任务模型轮数上限", "number", 1, 20)}${input("maxTools", "单任务工具次数上限", "number", 1, 40)}${input("taskTimeout", "单任务总时长（秒）", "number", 15, 300)}</div><p><label><input name="enabled" type="checkbox" ${m.enabled ? "checked" : ""}> 启用用户 Agent</label></p><p><label><input name="clearApiKey" type="checkbox"> 立即清除本次运行的 Key</label></p><div class="actions"><button type="submit" class="primary">保存配置</button><button type="button" data-action="model-test" ${!m.revision || state.modelTesting ? "disabled" : ""}>${state.modelTesting ? "正在验证工具调用…" : "测试已保存配置"}</button></div></form><p class="note">配置版本 ${m.revision} · Key ${m.hasKey ? "本次运行已配置" : "本次运行未配置"}。Key 仅保存在 Agent 内存，停止或重启后必须重新输入；地址和模型名保留。测试使用无业务副作用的工具，会产生少量模型用量。</p>${m.testSummary ? `<p class="note ${m.testOk ? "" : "error"}">${esc(m.testSummary)} · ${time(m.testedAt)}</p>` : ""}` : "<p>请启动业务服务后读取配置。</p>"}</section>`;
+}
+async function loadModelSettings() {
+  state.modelSettings = await api(`/model-settings?target=${state.target}`);
+}
 function render() {
   if (!state.user) {
     $("#app").innerHTML = loginView();
@@ -249,6 +263,7 @@ function render() {
     scenarios: scenariosView,
     load: loadView,
     reports: reportsView,
+    settings: modelSettingsView,
   };
   $("#app").innerHTML =
     `<div class="layout"><aside class="sidebar"><div class="brand"><div class="brand-mark">吃</div><div>吃了吗.<small>OPERATIONS & LAB</small></div></div><nav>${Object.entries(
@@ -316,6 +331,7 @@ async function refresh() {
     if (state.dialog?.kind === "run")
       state.dialogData = await api("/runs/" + state.dialog.id);
     if (
+      state.page !== "settings" &&
       !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)
     )
       render();
@@ -326,9 +342,11 @@ async function refresh() {
   }
 }
 document.addEventListener("submit", async (e) => {
-  if (!["login-form", "load-form"].includes(e.target.id)) return;
+  if (!["login-form", "load-form", "model-form"].includes(e.target.id)) return;
   e.preventDefault();
   const values = Object.fromEntries(new FormData(e.target));
+  if (e.target.id === "model-form")
+    e.target.querySelector('[name="apiKey"]').value = "";
   const button = e.target.querySelector("button[type=submit]");
   button.disabled = true;
   try {
@@ -337,6 +355,30 @@ document.addEventListener("submit", async (e) => {
       state.error = null;
       state.cases = await api("/scenarios");
       await refresh();
+      render();
+    } else if (e.target.id === "model-form") {
+      const payload = {
+        ...values,
+        enabled: values.enabled === "on",
+        clearApiKey: values.clearApiKey === "on",
+      };
+      for (const key of [
+        "requestTimeout",
+        "maxOutputTokens",
+        "maxTurns",
+        "maxTools",
+        "taskTimeout",
+      ])
+        payload[key] = Number(payload[key]);
+      try {
+        state.modelSettings = await api(
+          `/model-settings?target=${state.target}`,
+          { method: "PUT", body: payload },
+        );
+      } finally {
+        delete payload.apiKey;
+      }
+      notice("模型参数已保存，Key 仅在本次运行内存中有效");
       render();
     } else {
       state.load = {
@@ -353,6 +395,7 @@ document.addEventListener("submit", async (e) => {
     if (!state.user) render();
     else notice(error.message);
   } finally {
+    delete values.apiKey;
     button.disabled = false;
   }
 });
@@ -361,7 +404,11 @@ document.addEventListener("change", async (e) => {
     state.target = e.target.value;
     state.tablePage = 0;
     state.tableData = null;
-    await (state.page === "requests" ? loadRequests() : loadData());
+    await (state.page === "settings"
+      ? loadModelSettings()
+      : state.page === "requests"
+        ? loadRequests()
+        : loadData());
     render();
   }
   if (e.target.id === "table") {
@@ -400,7 +447,27 @@ document.addEventListener("click", async (e) => {
       state.page = button.dataset.page;
       if (state.page === "data") await loadData();
       if (state.page === "requests") await loadRequests();
+      if (state.page === "settings") await loadModelSettings();
       render();
+    }
+    if (action === "model-reload") {
+      await loadModelSettings();
+      render();
+    }
+    if (action === "model-test") {
+      state.modelTesting = true;
+      render();
+      try {
+        const result = await api(
+          `/model-settings/test?target=${state.target}`,
+          { method: "POST" },
+        );
+        notice(result.message);
+        await loadModelSettings();
+      } finally {
+        state.modelTesting = false;
+        render();
+      }
     }
     if (action === "logout") {
       await api("/logout", { method: "POST" });
@@ -505,6 +572,7 @@ document.addEventListener("click", async (e) => {
   } catch (error) {
     notice(error.message);
   } finally {
+    delete values.apiKey;
     button.disabled = false;
   }
 });

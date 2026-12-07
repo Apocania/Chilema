@@ -29,6 +29,7 @@ public class ApiController {
   private final RequestLimiter limiter;
   private final CsrfTokenRepository csrf;
   private final String sessionCookie;
+  private final BehaviorEventService behavior;
 
   public ApiController(
       Db db,
@@ -39,6 +40,7 @@ public class ApiController {
       Json json,
       RequestLimiter limiter,
       CsrfTokenRepository csrf,
+      BehaviorEventService behavior,
       @Value("${chilema.session-cookie}") String sessionCookie,
       @Value("${chilema.secure-cookie}") boolean secure) {
     this.db = db;
@@ -50,6 +52,7 @@ public class ApiController {
     this.secure = secure;
     this.limiter = limiter;
     this.csrf = csrf;
+    this.behavior = behavior;
     this.sessionCookie = sessionCookie;
   }
 
@@ -100,8 +103,19 @@ public class ApiController {
             .maxAge(Duration.ofDays(7))
             .build()
             .toString());
+    String role = row.get("role") == null ? "CONSUMER" : s(row, "role");
+    List<Long> storeIds = "MERCHANT".equals(role) ? db.merchantStoreIds(n(row, "id")) : List.of();
     return map(
-        "id", n(row, "id"), "username", s(row, "username"), "displayName", s(row, "display_name"));
+        "id",
+        n(row, "id"),
+        "username",
+        s(row, "username"),
+        "displayName",
+        s(row, "display_name"),
+        "role",
+        role,
+        "merchantStoreIds",
+        storeIds);
   }
 
   @GetMapping("/auth/session")
@@ -272,50 +286,6 @@ public class ApiController {
   Object behavior(
       @AuthenticationPrincipal SecurityConfig.User u,
       @Valid @RequestBody Requests.BehaviorBatch request) {
-    var received = Instant.now();
-    for (var e : request.events()) {
-      if (e.type() == null
-          || Duration.between(e.occurredAt(), received).abs().compareTo(Duration.ofMinutes(10)) > 0)
-        throw new ApiException(400, "INVALID_EVENT", "事件类型或时间无效");
-      var product = db.product(e.productId());
-      if (product == null) throw new ApiException(400, "INVALID_PRODUCT", "事件餐品不存在");
-      int hour = e.occurredAt().atZone(ZoneId.of("Asia/Shanghai")).getHour();
-      String meal =
-          hour < 10 ? "BREAKFAST" : hour < 15 ? "LUNCH" : hour < 21 ? "DINNER" : "LATE_NIGHT";
-      db.behavior(
-          map(
-              "id",
-              e.eventId().toString(),
-              "userId",
-              u.id(),
-              "type",
-              e.type(),
-              "productId",
-              e.productId(),
-              "actor",
-              "HUMAN",
-              "origin",
-              "REAL_USAGE",
-              "context",
-              json.write(
-                  map(
-                      "requestId",
-                      e.requestId(),
-                      "position",
-                      e.position(),
-                      "scene",
-                      e.scene(),
-                      "observedPrice",
-                      e.price(),
-                      "storeId",
-                      n(product, "store_id"),
-                      "mealPeriod",
-                      meal,
-                      "receivedAt",
-                      received.toString())),
-              "occurredAt",
-              LocalDateTime.ofInstant(e.occurredAt(), ZoneOffset.UTC)));
-    }
-    return map("accepted", request.events().size());
+    return map("accepted", behavior.collect(u.id(), request));
   }
 }

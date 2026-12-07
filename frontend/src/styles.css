@@ -1940,3 +1940,34 @@ b {
     display: none;
   }
 }
+.demo-merchant-quick {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #e2e8de;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #53645a;
+}
+.demo-merchant-quick button {
+  cursor: pointer;
+  border: 1px solid #cfe0d4;
+  background: #f4f8f5;
+  color: #176b45;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.demo-merchant-quick button:hover {
+  background: #e5f1ea;
+  border-color: #b4d1be;
+}
+.demo-merchant-quick button:focus-visible {
+  outline: 2px solid #176b45;
+  outline-offset: 2px;
+}

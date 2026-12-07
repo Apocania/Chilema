@@ -59,6 +59,450 @@ class BusinessIntegrationTest {
   @Autowired TransactionTemplate tx;
   @Autowired PasswordEncoder encoder;
   @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+  @Autowired AgentRunService agentRuns;
+  @Autowired AgentToolService agentTools;
+  @Autowired AgentCardService agentCards;
+  @Autowired AgentCheckoutService agentCheckout;
+  @Autowired ModelSettingsService agentModels;
+  @Autowired Json json;
+  @Autowired BehaviorEventService behavior;
+  @Autowired ProfileService profiles;
+  @Autowired ProfileProjectionService projection;
+  @Autowired RecommendationService recommendations;
+  @Autowired PersonalizationStore personalization;
+  @Autowired MemoryService memories;
+  @Autowired SkillRegistry skills;
+  @Autowired PreferenceProposalService preferenceProposals;
+  @Autowired AgentContextService agentContext;
+
+  @Test
+  void profileProjectionLockDoesNotBlockALiveTaskHeartbeat() {
+    long user = newUser();
+    var run = agentTask(user);
+    var pool = Executors.newSingleThreadExecutor();
+    try {
+      tx.executeWithoutResult(
+          status -> {
+            personalization.state(user, true);
+            // A projection may hold this row while a task owns its run row. Heartbeats only read
+            // the control revision; waiting for a profile write lock would invert the lock order.
+            var heartbeat =
+                pool.submit(() -> agentRuns.heartbeat(s(run, "id"), n(run, "leaseVersion")));
+            assertTrue(
+                bool(assertDoesNotThrow(() -> heartbeat.get(5, TimeUnit.SECONDS)), "active"));
+          });
+    } finally {
+      pool.shutdownNow();
+      agentRuns.cancel(user, s(run, "conversationId"));
+    }
+  }
+
+  @Test
+  void behaviorUsesCatalogEvidenceAndDeduplicatesBeforePublishing() {
+    long user = newUser();
+    var event =
+        new Requests.Behavior(
+            UUID.randomUUID(), "CLICK", 201, id(), 0, "home", 1, java.time.Instant.now());
+    assertEquals(1, behavior.collect(user, new Requests.BehaviorBatch(List.of(event, event))));
+    var stored =
+        jdbc.queryForMap(
+            "SELECT * FROM behavior_events WHERE event_id=?", event.eventId().toString());
+    assertEquals(user, n(stored, "user_id"));
+    var context = json.read(s(stored, "context"));
+    assertEquals("能量碗", context.get("category"));
+    assertEquals(2, n(context, "storeId"));
+    assertTrue(bool(context, "ingredientsKnown"));
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM outbox_events WHERE id=?",
+            Integer.class,
+            event.eventId().toString()));
+    assertEquals(0, behavior.collect(user, new Requests.BehaviorBatch(List.of(event))));
+  }
+
+  @Test
+  void mealConditionsAreEnforcedByTheEngineAndUnknownAttributesDoNotPass() {
+    long user = newUser();
+    var run = agentTask(user);
+    agentResult(
+        run,
+        "set_meal_constraints",
+        map(
+            "maxSpiceLevel",
+            0,
+            "excludedIngredients",
+            List.of(),
+            "mealPeriod",
+            "LUNCH",
+            "latestArrivalAt",
+            null));
+    var arguments =
+        map(
+            "items",
+            List.of(map("skuId", 1031, "quantity", 1, "note", "")),
+            "addressId",
+            n(db.addresses(user).getFirst(), "id"),
+            "couponId",
+            null);
+    var refusal =
+        agentTools.execute(
+            s(run, "id"),
+            new AgentRequests.Tool(n(run, "leaseVersion"), id(), "quote_selection", arguments));
+    assertEquals("DIETARY_CONFLICT", ((Map<?, ?>) refusal.get("result")).get("code"));
+    assertEquals(
+        0,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM agent_drafts WHERE run_id=?", Integer.class, s(run, "id")));
+    jdbc.update("UPDATE products SET spice_level=NULL WHERE id=103");
+    try {
+      refusal =
+          agentTools.execute(
+              s(run, "id"),
+              new AgentRequests.Tool(n(run, "leaseVersion"), id(), "quote_selection", arguments));
+      assertEquals("ATTRIBUTE_UNKNOWN", ((Map<?, ?>) refusal.get("result")).get("code"));
+    } finally {
+      jdbc.update("UPDATE products SET spice_level=2 WHERE id=103");
+    }
+    agentRuns.cancel(user, s(run, "conversationId"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void fixedCandidatesChangeOrderWithAnExplicitProfileAndOtherUsersStayNeutral() {
+    long user = newUser(), other = newUser();
+    var before =
+        (List<Map<String, Object>>)
+            recommendations.recommend(user, Map.of(), "", 6).get("candidates");
+    var profile =
+        profiles.patch(
+            user,
+            new ProfileRequests.Patch(
+                0, new ProfileRequests.Feature("CATEGORY", "轻食", "ALL"), null, null));
+    var after =
+        (List<Map<String, Object>>)
+            recommendations.recommend(user, Map.of(), "", 6).get("candidates");
+    assertNotEquals("轻食", before.getFirst().get("category"));
+    assertEquals("轻食", after.getFirst().get("category"));
+    assertFalse(((List<?>) after.getFirst().get("reasons")).isEmpty());
+    assertTrue(((List<?>) profiles.view(other).get("features")).isEmpty());
+    var feature = ((List<Map<String, Object>>) profile.get("features")).getFirst();
+    assertEquals(
+        404,
+        assertThrows(ApiException.class, () -> profiles.forget(other, s(feature, "id"), 0)).status);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void replayCannotRebuildAForgottenFeatureAndNewLearningRequiresExplicitReenable() {
+    long user = newUser();
+    for (int i = 0; i < 3; i++) {
+      var event =
+          new Requests.Behavior(
+              UUID.randomUUID(),
+              "CLICK",
+              201,
+              id(),
+              0,
+              "home",
+              1,
+              java.time.Instant.now().minusSeconds(i * 70L));
+      behavior.collect(user, new Requests.BehaviorBatch(List.of(event)));
+    }
+    projection.project(user);
+    projection.project(user);
+    var feature =
+        personalization.one(
+            "SELECT * FROM profile_features WHERE user_id=? AND feature_key='CATEGORY' AND"
+                + " feature_value='轻食' AND scene='ALL'",
+            user);
+    assertEquals(3, n(feature, "evidence_count"));
+    profiles.forget(user, s(feature, "id"), 0);
+    projection.project(user);
+    assertEquals(
+        0,
+        personalization
+            .list(
+                "SELECT id FROM profile_features WHERE user_id=? AND feature_key='CATEGORY' AND"
+                    + " feature_value='轻食' AND active=TRUE",
+                user)
+            .size());
+    var event =
+        new Requests.Behavior(
+            UUID.randomUUID(), "CLICK", 201, id(), 0, "home", 2800, java.time.Instant.now());
+    behavior.collect(user, new Requests.BehaviorBatch(List.of(event)));
+    projection.project(user);
+    assertEquals(
+        0,
+        personalization
+            .list(
+                "SELECT id FROM profile_features WHERE user_id=? AND feature_key='CATEGORY' AND"
+                    + " feature_value='轻食' AND active=TRUE",
+                user)
+            .size());
+    profiles.relearn(user, new ProfileRequests.Relearn(1, "CATEGORY", "轻食", "ALL"));
+    behavior.collect(
+        user,
+        new Requests.BehaviorBatch(
+            List.of(
+                new Requests.Behavior(
+                    UUID.randomUUID(),
+                    "CLICK",
+                    201,
+                    id(),
+                    0,
+                    "home",
+                    2800,
+                    java.time.Instant.now()))));
+    projection.project(user);
+    feature =
+        personalization.one(
+            "SELECT * FROM profile_features WHERE user_id=? AND feature_key='CATEGORY' AND"
+                + " feature_value='轻食' AND scene='ALL'",
+            user);
+    assertEquals(1, n(feature, "evidence_count"));
+  }
+
+  @Test
+  void changingProfileFencesOldWorkersAndDoesNotReuseOldConversationText() {
+    long user = newUser();
+    var run = agentTask(user);
+    profiles.patch(
+        user,
+        new ProfileRequests.Patch(
+            0, new ProfileRequests.Feature("SPICE_MAX", "0", "ALL"), null, null));
+    assertEquals("CANCELLED", agentRunsRow(s(run, "id")).get("state"));
+    assertThrows(
+        ApiException.class, () -> agentRuns.heartbeat(s(run, "id"), n(run, "leaseVersion")));
+    agentRuns.message(
+        user, s(run, "conversationId"), new AgentRequests.Message("现在按新要求推荐", id(), null));
+    @SuppressWarnings("unchecked")
+    var next = (Map<String, Object>) agentRuns.claim().get("run");
+    assertEquals(1, n(next, "profileRevision"));
+    @SuppressWarnings("unchecked")
+    var messages = (List<Map<String, Object>>) next.get("state");
+    assertEquals(1, messages.size());
+    assertEquals("现在按新要求推荐", messages.getFirst().get("content"));
+    agentRuns.cancel(user, s(run, "conversationId"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void durableMemoryIsRecalledAcrossConversationsAndUsedByTheRecommendationTool() {
+    long user = newUser(), other = newUser();
+    profiles.patch(
+        user,
+        new ProfileRequests.Patch(
+            0, new ProfileRequests.Feature("CATEGORY", "轻食", "ALL"), null, null));
+    var remembered = memories.recall(user, "ALL", "轻食", "PREFERENCE");
+    assertEquals(1, remembered.size());
+    String memoryId = s(remembered.getFirst(), "id");
+    assertEquals(
+        404,
+        assertThrows(ApiException.class, () -> memories.resolve(other, List.of(memoryId))).status);
+    var run = agentTask(user);
+    var recalled =
+        agentResult(
+            run, "read_relevant_memory", map("scene", "ALL", "query", "轻食", "kind", "PREFERENCE"));
+    var items = (List<Map<String, Object>>) recalled.get("memories");
+    assertEquals(memoryId, s(items.getFirst(), "id"));
+    var result =
+        agentResult(
+            run, "recommend_menu", map("query", "", "limit", 6, "memoryIds", List.of(memoryId)));
+    assertEquals(List.of(memoryId), result.get("appliedMemoryIds"));
+    assertFalse(
+        ((List<?>) ((Map<?, ?>) result.get("effectiveQuery")).get("memoryHints")).isEmpty());
+    assertEquals(
+        "轻食", ((List<Map<String, Object>>) result.get("candidates")).getFirst().get("category"));
+    agentRuns.cancel(user, s(run, "conversationId"));
+  }
+
+  @Test
+  void forgettingAnEpisodeAndResettingLearningCannotRecreateOldOrderMemories() {
+    long user = newUser();
+    var order = create(user, 2011);
+    orders.pay(user, s(order, "id"), id());
+    projection.project(user);
+    var episode =
+        memories.list(user).stream()
+            .filter(m -> "SELECTION_EPISODE".equals(s(m, "kind")))
+            .findFirst()
+            .orElseThrow();
+    profiles.forgetMemory(user, s(episode, "id"), 0);
+    projection.project(user);
+    assertTrue(
+        memories.list(user).stream().noneMatch(m -> "SELECTION_EPISODE".equals(s(m, "kind"))));
+    assertEquals("PAID", orders.get(user, s(order, "id")).get("paymentState"));
+    profiles.reset(user, 1);
+    projection.project(user);
+    assertTrue(memories.list(user).isEmpty());
+    assertTrue(personalization.features(user).isEmpty());
+    orders.cancel(user, s(order, "id"), id());
+    projection.project(user);
+    assertTrue(memories.list(user).isEmpty());
+  }
+
+  @Test
+  void refundRemovesPaidOrderEvidenceWithoutDoubleCountingItsPaymentEvent() {
+    long user = newUser();
+    var order = create(user, 2011);
+    orders.pay(user, s(order, "id"), id());
+    projection.project(user);
+    projection.project(user);
+    assertEquals(
+        1, memories.list(user).stream().filter(m -> "ORDER".equals(s(m, "sourceType"))).count());
+    assertTrue(
+        personalization
+                .list(
+                    "SELECT e.* FROM profile_feature_evidence e JOIN profile_features f ON"
+                        + " f.id=e.feature_id WHERE f.user_id=? AND e.source_type='ORDER'",
+                    user)
+                .size()
+            > 0);
+    orders.cancel(user, s(order, "id"), id());
+    projection.project(user);
+    assertEquals(
+        0, memories.list(user).stream().filter(m -> "ORDER".equals(s(m, "sourceType"))).count());
+    assertEquals(
+        0,
+        personalization
+            .list(
+                "SELECT e.* FROM profile_feature_evidence e JOIN profile_features f ON"
+                    + " f.id=e.feature_id WHERE f.user_id=? AND e.source_type='ORDER' AND"
+                    + " f.active=TRUE",
+                user)
+            .size());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void skillsLoadOnlyOnDemandAndRequiredMethodsDoNotGrantNewTools() {
+    long user = newUser();
+    var run = agentTask(user, false);
+    var context = agentContext.current(s(run, "id"), n(run, "leaseVersion"));
+    var catalog = (List<Map<String, Object>>) context.get("skills");
+    assertEquals(2, catalog.size());
+    assertTrue(catalog.stream().noneMatch(s -> s.containsKey("instructions")));
+    agentResult(run, "get_store_menu", map("storeId", 1));
+    assertEquals(
+        0,
+        personalization
+            .list("SELECT * FROM agent_skill_loads WHERE run_id=?", s(run, "id"))
+            .size());
+    var args =
+        map(
+            "items",
+            List.of(map("skuId", 1011, "quantity", 1, "note", "")),
+            "addressId",
+            n(db.addresses(user).getFirst(), "id"),
+            "couponId",
+            null);
+    var rejected =
+        agentTools.execute(
+            s(run, "id"),
+            new AgentRequests.Tool(n(run, "leaseVersion"), id(), "quote_selection", args));
+    assertEquals("SKILL_REQUIRED", ((Map<?, ?>) rejected.get("result")).get("code"));
+    var loaded =
+        agentResult(run, "load_skill", map("skillId", "meal-selection", "purpose", "比较本次午餐"));
+    assertTrue(s(loaded, "instructions").contains("选餐比较方法"));
+    agentResult(run, "quote_selection", args);
+    assertEquals(
+        List.of("meal-selection"),
+        personalization
+            .list("SELECT skill_id FROM agent_skill_loads WHERE run_id=?", s(run, "id"))
+            .stream()
+            .map(s -> s(s, "skill_id"))
+            .toList());
+    var forbidden =
+        agentTools.execute(
+            s(run, "id"),
+            new AgentRequests.Tool(n(run, "leaseVersion"), id(), "pay_wallet", Map.of()));
+    assertEquals("INVALID_TOOL", ((Map<?, ?>) forbidden.get("result")).get("code"));
+    jdbc.update(
+        "UPDATE agent_skill_loads SET content_hash=? WHERE run_id=?", "0".repeat(64), s(run, "id"));
+    assertEquals(
+        "SKILL_VERSION_CHANGED",
+        assertThrows(
+                ApiException.class,
+                () -> agentContext.current(s(run, "id"), n(run, "leaseVersion")))
+            .code);
+    agentRuns.cancel(user, s(run, "conversationId"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void proposalsNeedHumanConfirmationAndIdempotentReplayCannotRestoreAForgottenPreference() {
+    long user = newUser(), other = newUser();
+    var run = agentTask(user, false);
+    var proposal =
+        agentResult(
+            run, "propose_preference", map("key", "CATEGORY", "value", "轻食", "scene", "ALL"));
+    assertEquals("PENDING", proposal.get("status"));
+    assertTrue(personalization.features(user).isEmpty());
+    assertTrue(memories.list(user).isEmpty());
+    assertEquals(
+        404,
+        assertThrows(
+                ApiException.class,
+                () ->
+                    preferenceProposals.confirm(other, s(proposal, "id"), 0, "confirm-proposal-1"))
+            .status);
+    preferenceProposals.confirm(user, s(proposal, "id"), 0, "confirm-proposal-1");
+    preferenceProposals.confirm(user, s(proposal, "id"), 0, "confirm-proposal-1");
+    assertEquals(1, n(personalization.state(user, false), "control_revision"));
+    var feature = personalization.features(user).getFirst();
+    assertEquals("EXPLICIT", feature.get("source_type"));
+    assertEquals(
+        "PROPOSAL",
+        personalization
+            .list("SELECT * FROM profile_feature_evidence WHERE feature_id=?", s(feature, "id"))
+            .getFirst()
+            .get("source_type"));
+    profiles.forget(user, s(feature, "id"), 1);
+    preferenceProposals.confirm(user, s(proposal, "id"), 0, "confirm-proposal-1");
+    assertTrue(personalization.features(user).isEmpty());
+    assertTrue(memories.list(user).isEmpty());
+    assertEquals(2, n(personalization.state(user, false), "control_revision"));
+  }
+
+  @Test
+  void expiredAndStalePreferenceProposalsCannotChangeTheProfile() {
+    long user = newUser();
+    var run = agentTask(user, false);
+    var proposal =
+        agentResult(
+            run, "propose_preference", map("key", "SPICE_MAX", "value", "0", "scene", "ALL"));
+    jdbc.update(
+        "UPDATE preference_proposals SET expires_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 SECOND)"
+            + " WHERE id=?",
+        s(proposal, "id"));
+    assertEquals(
+        "PROPOSAL_EXPIRED",
+        assertThrows(
+                ApiException.class,
+                () -> preferenceProposals.confirm(user, s(proposal, "id"), 0, "confirm-expired"))
+            .code);
+    assertTrue(personalization.features(user).isEmpty());
+    agentRuns.cancel(user, s(run, "conversationId"));
+    long second = newUser();
+    var current = agentTask(second, false);
+    var stale =
+        agentResult(
+            current, "propose_preference", map("key", "CATEGORY", "value", "轻食", "scene", "ALL"));
+    profiles.patch(
+        second,
+        new ProfileRequests.Patch(
+            0, new ProfileRequests.Feature("PRICE_MAX", "3000", "ALL"), null, null));
+    assertEquals(
+        "PROPOSAL_NOT_ACTIVE",
+        assertThrows(
+                ApiException.class,
+                () -> preferenceProposals.confirm(second, s(stale, "id"), 0, "confirm-stale"))
+            .code);
+    assertTrue(
+        personalization.features(second).stream()
+            .noneMatch(f -> "CATEGORY".equals(s(f, "feature_key"))));
+  }
 
   long newUser() {
     return Objects.requireNonNull(
@@ -388,5 +832,524 @@ class BusinessIntegrationTest {
     fulfillment.complete(oid);
     fulfillment.complete(oid);
     assertEquals("COMPLETED", orders.get(user, oid).get("fulfillmentState"));
+  }
+
+  Map<String, Object> agentTask(long user) {
+    return agentTask(user, true);
+  }
+
+  Map<String, Object> agentTask(long user, boolean preloadMealMethod) {
+    agentModels.save(
+        new ModelSettingsService.Settings(
+            true,
+            "chat_completions",
+            "http://127.0.0.1:9/v1",
+            "integration-model",
+            "",
+            10,
+            1024,
+            8,
+            16,
+            120));
+    String conversation = id();
+    agentRuns.create(user, conversation);
+    var created =
+        agentRuns.message(
+            user,
+            conversation,
+            new AgentRequests.Message(
+                "30元以内，选一份鸡腿饭", id(), n(db.addresses(user).getFirst(), "id")));
+    @SuppressWarnings("unchecked")
+    var claimed = (Map<String, Object>) agentRuns.claim().get("run");
+    assertEquals(created.get("id"), claimed.get("id"));
+    // Business tests prepare the method prerequisite; protocol/selection are tested separately.
+    if (preloadMealMethod)
+      tx.executeWithoutResult(
+          status -> skills.load(agentRunsRow(s(claimed, "id")), "meal-selection", "业务测试前置方法"));
+    return claimed;
+  }
+
+  @SuppressWarnings("unchecked")
+  Map<String, Object> agentResult(Map<String, Object> run, String name, Map<String, Object> args) {
+    var result =
+        agentTools.execute(
+            s(run, "id"), new AgentRequests.Tool(n(run, "leaseVersion"), id(), name, args));
+    assertEquals("SUCCEEDED", result.get("outcome"), json.write(result));
+    return (Map<String, Object>) result.get("result");
+  }
+
+  Map<String, Object> agentCard(long user) {
+    var run = agentTask(user);
+    agentResult(run, "set_constraints", map("budget", 3000));
+    var quote =
+        agentResult(
+            run,
+            "quote_selection",
+            map(
+                "items",
+                List.of(map("skuId", 1011, "quantity", 1, "note", "")),
+                "addressId",
+                n(db.addresses(user).getFirst(), "id"),
+                "couponId",
+                null));
+    var presented =
+        agentResult(
+            run, "present_order_card", map("quoteId", s(quote, "quoteId"), "reason", "满足本次预算"));
+    agentRuns.finish(
+        s(run, "id"),
+        map("leaseVersion", n(run, "leaseVersion"), "text", "选餐卡片已准备好", "failed", false));
+    return agentCards.view(user, s(presented, "cardId"));
+  }
+
+  @Test
+  void agentDraftDoesNotChangeManualCartOrReserveStock() {
+    long user = newUser();
+    shop.change(user, new Requests.CartChange(0, 1021, 2, "", false));
+    var before = shop.cart(user);
+    int reserved =
+        jdbc.queryForObject("SELECT reserved FROM inventory WHERE sku_id=1011", Integer.class);
+    var card = agentCard(user);
+    assertEquals("QUOTED", card.get("status"));
+    assertEquals(before, shop.cart(user));
+    assertEquals(
+        reserved,
+        jdbc.queryForObject("SELECT reserved FROM inventory WHERE sku_id=1011", Integer.class));
+    assertTrue(orders.list(user).isEmpty());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void cardCheckoutAndReplayDebitOnceThenProjectRefund() {
+    long user = newUser();
+    shop.change(user, new Requests.CartChange(0, 1021, 1, "", false));
+    var cart = shop.cart(user);
+    var card = agentCard(user);
+    String key = id(), cardId = s(card, "cardId");
+    var paid = agentCheckout.checkout(user, cardId, n(card, "cardRevision"), key);
+    assertEquals("PAID", paid.get("paymentState"));
+    assertEquals(
+        json.canonical(paid),
+        json.canonical(agentCheckout.checkout(user, cardId, n(card, "cardRevision"), key)));
+    assertEquals(
+        paid.get("id"),
+        agentCheckout.checkout(user, cardId, n(card, "cardRevision"), id()).get("id"));
+    assertEquals(50000 - n(paid, "total"), db.balance(user));
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM payments WHERE order_id=?", Integer.class, s(paid, "id")));
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM wallet_ledger WHERE user_id=? AND business_type='PAYMENT'",
+            Integer.class,
+            user));
+    assertEquals(cart, shop.cart(user));
+    assertEquals("PAID", agentCards.view(user, cardId).get("status"));
+    orders.cancel(user, s(paid, "id"), id());
+    assertEquals("REFUNDED", agentCards.view(user, cardId).get("status"));
+    assertEquals(50000, db.balance(user));
+    String conversation = s(card, "conversationId");
+    var followup =
+        agentRuns.message(user, conversation, new AgentRequests.Message("上一单退款了吗", id(), null));
+    var resumed = (Map<String, Object>) agentRuns.claim().get("run");
+    assertEquals(followup.get("id"), resumed.get("id"));
+    var references = (List<Map<String, Object>>) resumed.get("cards");
+    assertEquals(s(paid, "id"), references.getFirst().get("orderId"));
+    assertEquals("REFUNDED", references.getFirst().get("paymentState"));
+    assertFalse(
+        ((Map<String, Object>) references.getFirst().get("selection")).containsKey("address"));
+    agentRuns.cancel(user, conversation);
+  }
+
+  @Test
+  void insufficientCardBalanceRollsBackNewOrderAndReservation() {
+    long user = newUser();
+    var card = agentCard(user);
+    tx.executeWithoutResult(
+        status -> {
+          db.lockWallet(user);
+          db.debit(user, 49999);
+          db.appendLedger(user, "TEST_ADJUSTMENT", id(), -49999, 1);
+        });
+    int stock =
+        jdbc.queryForObject("SELECT on_hand FROM inventory WHERE sku_id=1011", Integer.class);
+    assertEquals(
+        "INSUFFICIENT_BALANCE",
+        assertThrows(
+                ApiException.class,
+                () ->
+                    agentCheckout.checkout(user, s(card, "cardId"), n(card, "cardRevision"), id()))
+            .code);
+    assertTrue(orders.list(user).isEmpty());
+    assertEquals(1, db.balance(user));
+    assertEquals(
+        stock,
+        jdbc.queryForObject("SELECT on_hand FROM inventory WHERE sku_id=1011", Integer.class));
+    assertEquals("QUOTED", agentCards.view(user, s(card, "cardId")).get("status"));
+  }
+
+  @Test
+  void staleCardNeedsNewPriceConfirmationAndRejectsOtherUser() {
+    long user = newUser(), other = newUser();
+    var card = agentCard(user);
+    assertEquals(
+        404,
+        assertThrows(
+                ApiException.class, () -> agentCheckout.checkout(other, s(card, "cardId"), 1, id()))
+            .status);
+    jdbc.update("UPDATE skus SET price=price+100,version=version+1 WHERE id=1011");
+    try {
+      assertEquals(
+          "PRICE_CHANGED",
+          assertThrows(
+                  ApiException.class,
+                  () -> agentCheckout.checkout(user, s(card, "cardId"), 1, id()))
+              .code);
+      assertTrue(orders.list(user).isEmpty());
+      var refreshed = agentCards.refresh(user, s(card, "cardId"), 1);
+      assertEquals(2, n(refreshed, "cardRevision"));
+      assertEquals(
+          "CARD_CHANGED",
+          assertThrows(
+                  ApiException.class,
+                  () -> agentCheckout.checkout(user, s(card, "cardId"), 1, id()))
+              .code);
+      assertEquals(
+          "PAID", agentCheckout.checkout(user, s(card, "cardId"), 2, id()).get("paymentState"));
+    } finally {
+      jdbc.update("UPDATE skus SET price=price-100,version=version+1 WHERE id=1011");
+    }
+  }
+
+  @Test
+  void toolRecoveryReplaysOneStepAndFencesExpiredWorker() {
+    long user = newUser();
+    var run = agentTask(user);
+    tx.executeWithoutResult(
+        status -> skills.load(agentRunsRow(s(run, "id")), "coupon-selection", "优惠步骤恢复前置方法"));
+    String step = id(), runId = s(run, "id");
+    var request = new AgentRequests.Tool(n(run, "leaseVersion"), step, "list_stores", map());
+    assertEquals(
+        json.canonical(agentTools.execute(runId, request)),
+        json.canonical(agentTools.execute(runId, request)));
+    assertEquals(
+        1,
+        jdbc.queryForObject("SELECT tool_count FROM agent_runs WHERE id=?", Integer.class, runId));
+    jdbc.update(
+        "UPDATE agent_runs SET lease_until=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 SECOND) WHERE id=?",
+        runId);
+    @SuppressWarnings("unchecked")
+    var resumed = (Map<String, Object>) agentRuns.claim().get("run");
+    assertEquals(runId, resumed.get("id"));
+    assertTrue(n(resumed, "leaseVersion") > n(run, "leaseVersion"));
+    assertEquals(
+        "RUN_NO_LONGER_ACTIVE",
+        assertThrows(ApiException.class, () -> agentTools.execute(runId, request)).code);
+    var denied =
+        agentTools.execute(
+            runId, new AgentRequests.Tool(n(resumed, "leaseVersion"), id(), "pay_order", map()));
+    assertEquals("FAILED", denied.get("outcome"));
+    assertEquals("INVALID_TOOL", ((Map<?, ?>) denied.get("result")).get("code"));
+    agentRuns.cancel(user, s(run, "conversationId"));
+  }
+
+  @Test
+  void rejectedToolCountsOnceAndDoesNotCoerceAQuantity() {
+    long user = newUser();
+    var run = agentTask(user);
+    String step = id();
+    var args =
+        map(
+            "items",
+            List.of(map("skuId", 1011, "quantity", 1.9, "note", "")),
+            "addressId",
+            n(db.addresses(user).getFirst(), "id"),
+            "couponId",
+            null);
+    var request = new AgentRequests.Tool(n(run, "leaseVersion"), step, "quote_selection", args);
+    var first = agentTools.execute(s(run, "id"), request);
+    assertEquals("FAILED", first.get("outcome"));
+    assertEquals("INVALID_TOOL_ARGUMENTS", ((Map<?, ?>) first.get("result")).get("code"));
+    assertEquals(json.canonical(first), json.canonical(agentTools.execute(s(run, "id"), request)));
+    assertEquals(1, n(first, "toolCount"));
+    assertEquals(
+        0,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM agent_drafts WHERE run_id=?", Integer.class, s(run, "id")));
+    agentRuns.cancel(user, s(run, "conversationId"));
+  }
+
+  @Test
+  void unknownDatabaseFailureKeepsTheStepAndRetriesWithoutChargingAgain() {
+    long user = newUser();
+    var run = agentTask(user);
+    String runId = s(run, "id"), trigger = "agent_fail_" + id().replace("-", "");
+    jdbc.update(
+        "UPDATE agent_model_settings SET max_tools=1 WHERE revision=?",
+        n(agentModels.row(0), "revision"));
+    var request =
+        new AgentRequests.Tool(
+            n(run, "leaseVersion"),
+            id(),
+            "quote_selection",
+            map(
+                "items",
+                List.of(map("skuId", 1011, "quantity", 1, "note", "")),
+                "addressId",
+                n(db.addresses(user).getFirst(), "id"),
+                "couponId",
+                null));
+    jdbc.execute(
+        "CREATE TRIGGER "
+            + trigger
+            + " BEFORE INSERT ON quotes FOR EACH ROW BEGIN IF NEW.user_id="
+            + user
+            + " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated tool failure'; END IF;"
+            + " END");
+    try {
+      assertThrows(
+          org.springframework.dao.DataAccessException.class,
+          () -> agentTools.execute(runId, request));
+      assertEquals(
+          "PENDING",
+          jdbc.queryForObject(
+              "SELECT outcome FROM agent_tool_calls WHERE run_id=? AND step_id=?",
+              String.class,
+              runId,
+              request.stepId()));
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              "SELECT COUNT(*) FROM agent_drafts WHERE run_id=?", Integer.class, runId));
+    } finally {
+      jdbc.execute("DROP TRIGGER " + trigger);
+    }
+    var completed = agentTools.execute(runId, request);
+    assertEquals("SUCCEEDED", completed.get("outcome"));
+    assertEquals(1, n(completed, "toolCount"));
+    assertEquals(json.canonical(completed), json.canonical(agentTools.execute(runId, request)));
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM agent_drafts WHERE run_id=?", Integer.class, runId));
+    assertEquals(
+        "RUN_LIMIT",
+        assertThrows(
+                ApiException.class,
+                () ->
+                    agentTools.execute(
+                        runId,
+                        new AgentRequests.Tool(n(run, "leaseVersion"), id(), "list_stores", map())))
+            .code);
+    agentRuns.cancel(user, s(run, "conversationId"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void newestStructuredBudgetReplacesThePreviousBudgetAndInvalidatesOldCards() {
+    long user = newUser();
+    var firstRun = agentTask(user);
+    agentResult(firstRun, "set_constraints", map("budget", 3000));
+    var firstQuote =
+        agentResult(
+            firstRun,
+            "quote_selection",
+            map(
+                "items",
+                List.of(map("skuId", 1011, "quantity", 1, "note", "")),
+                "addressId",
+                n(db.addresses(user).getFirst(), "id"),
+                "couponId",
+                null));
+    var firstCard =
+        agentResult(
+            firstRun,
+            "present_order_card",
+            map("quoteId", s(firstQuote, "quoteId"), "reason", "原预算"));
+    String conversation = s(firstRun, "conversationId");
+    agentRuns.message(
+        user,
+        conversation,
+        new AgentRequests.Message("那改成50元", id(), n(db.addresses(user).getFirst(), "id")));
+    var run = (Map<String, Object>) agentRuns.claim().get("run");
+    assertEquals(3000, n((Map<String, Object>) run.get("constraints"), "budget"));
+    agentResult(run, "load_skill", map("skillId", "meal-selection", "purpose", "比较新预算下的方案"));
+    var updated = agentResult(run, "set_constraints", map("budget", 5000));
+    assertEquals(5000, n(updated, "budget"));
+    assertEquals("SUPERSEDED", agentCards.view(user, s(firstCard, "cardId")).get("status"));
+    var quote =
+        agentResult(
+            run,
+            "quote_selection",
+            map(
+                "items",
+                List.of(map("skuId", 1011, "quantity", 2, "note", "")),
+                "addressId",
+                n(db.addresses(user).getFirst(), "id"),
+                "couponId",
+                null));
+    assertTrue(
+        n((Map<String, Object>) ((Map<String, Object>) quote.get("snapshot")).get("fees"), "total")
+            > 3000);
+    agentResult(run, "set_constraints", map("budget", 2000));
+    var stale =
+        agentTools.execute(
+            s(run, "id"),
+            new AgentRequests.Tool(
+                n(run, "leaseVersion"),
+                id(),
+                "present_order_card",
+                map("quoteId", s(quote, "quoteId"), "reason", "旧预算报价")));
+    assertEquals("CONSTRAINTS_CHANGED", ((Map<?, ?>) stale.get("result")).get("code"));
+    agentRuns.cancel(user, conversation);
+  }
+
+  @Test
+  void everyWorkerWriteHonorsTheDeadlineAndLateFinishBecomesTimeout() {
+    long user = newUser();
+    var run = agentTask(user);
+    String runId = s(run, "id");
+    long lease = n(run, "leaseVersion");
+    jdbc.update(
+        "UPDATE agent_runs SET deadline_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1"
+            + " SECOND),lease_until=DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 30 SECOND) WHERE id=?",
+        runId);
+    assertEquals(
+        "RUN_TIMEOUT",
+        assertThrows(ApiException.class, () -> agentRuns.heartbeat(runId, lease)).code);
+    assertEquals(
+        "RUN_TIMEOUT",
+        assertThrows(
+                ApiException.class,
+                () -> agentRuns.delta(runId, map("leaseVersion", lease, "turn", 0, "text", "late")))
+            .code);
+    assertEquals(
+        "RUN_TIMEOUT",
+        assertThrows(
+                ApiException.class,
+                () ->
+                    agentRuns.checkpoint(
+                        runId,
+                        map(
+                            "leaseVersion",
+                            lease,
+                            "turns",
+                            0,
+                            "state",
+                            List.of(),
+                            "pending",
+                            List.of())))
+            .code);
+    assertEquals(
+        "RUN_TIMEOUT",
+        assertThrows(
+                ApiException.class,
+                () ->
+                    agentTools.execute(
+                        runId, new AgentRequests.Tool(lease, id(), "list_stores", map())))
+            .code);
+    assertEquals(
+        "FAILED",
+        agentRuns
+            .finish(runId, map("leaseVersion", lease, "text", "late success", "failed", false))
+            .get("state"));
+    assertEquals(
+        "RUN_TIMEOUT",
+        jdbc.queryForObject("SELECT error_code FROM agent_runs WHERE id=?", String.class, runId));
+    assertEquals(
+        0,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM agent_events WHERE run_id=? AND event_type='message' AND"
+                + " JSON_UNQUOTE(JSON_EXTRACT(payload,'$.role'))='assistant'",
+            Integer.class,
+            runId));
+    var second = agentTask(user);
+    String secondId = s(second, "id");
+    jdbc.update(
+        "UPDATE agent_runs SET deadline_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 SECOND) WHERE id=?",
+        secondId);
+    agentRuns.expireRuns();
+    agentRuns.expireRuns();
+    assertEquals("FAILED", agentRuns.view(agentRunsRow(secondId)).get("state"));
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM agent_events WHERE run_id=? AND event_type='run.state' AND"
+                + " JSON_UNQUOTE(JSON_EXTRACT(payload,'$.state'))='FAILED'",
+            Integer.class,
+            secondId));
+  }
+
+  Map<String, Object> agentRunsRow(String id) {
+    return jdbc.queryForMap("SELECT * FROM agent_runs WHERE id=?", id);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void legacyCardBudgetIsRetainedAndExplicitUnlimitedBudgetIsNotRestored() throws Exception {
+    long user = newUser();
+    var card = agentCard(user);
+    String conversation = s(card, "conversationId");
+    jdbc.update(
+        "UPDATE agent_conversations SET budget=NULL,constraints_version=0 WHERE id=?",
+        conversation);
+    jdbc.update(
+        "UPDATE agent_drafts SET constraints_version=0 WHERE conversation_id=?", conversation);
+    var migration =
+        new org.springframework.core.io.ClassPathResource(
+                "db/migration/V8__retain_existing_card_budgets.sql")
+            .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    jdbc.execute(migration);
+    assertEquals(
+        3000,
+        jdbc.queryForObject(
+            "SELECT budget FROM agent_conversations WHERE id=?", Long.class, conversation));
+    agentRuns.message(user, conversation, new AgentRequests.Message("不限预算", id(), null));
+    var run = (Map<String, Object>) agentRuns.claim().get("run");
+    var cleared = agentResult(run, "set_constraints", map("budget", null));
+    assertNull(cleared.get("budget"));
+    assertTrue(n(cleared, "version") > 0);
+    jdbc.execute(migration);
+    assertNull(
+        jdbc.queryForObject(
+            "SELECT budget FROM agent_conversations WHERE id=?", Long.class, conversation));
+    agentRuns.cancel(user, conversation);
+  }
+
+  @Test
+  void messageCreationDoesNotDependOnPythonCredentialStatus() {
+    long user = newUser();
+    String conversation = id();
+    agentModels.save(
+        new ModelSettingsService.Settings(
+            true, "responses", "https://provider.invalid/v1", "model", id(), 10, 1024, 8, 16, 120));
+    agentRuns.create(user, conversation);
+    var run = agentRuns.message(user, conversation, new AgentRequests.Message("查一下菜单", id(), null));
+    assertEquals("QUEUED", run.get("state"));
+    agentRuns.cancel(user, conversation);
+  }
+
+  @Test
+  void modelSettingsAndTaskConfigContainOnlyAnOpaqueCredentialReference() {
+    String reference = id();
+    agentModels.save(
+        new ModelSettingsService.Settings(
+            true,
+            "responses",
+            "https://provider.invalid/v1",
+            "test",
+            reference,
+            10,
+            1024,
+            8,
+            16,
+            120));
+    assertFalse(agentModels.view().containsKey("apiKey"));
+    assertFalse(agentModels.view().containsKey("key_cipher"));
+    assertFalse(Boolean.TRUE.equals(agentModels.view().get("hasKey")));
+    assertFalse(agentModels.row(0).containsKey("key_cipher"));
+    assertEquals(reference, agentModels.runtime(agentModels.row(0)).get("credentialRef"));
+    assertFalse(agentModels.runtime(agentModels.row(0)).containsKey("apiKey"));
   }
 }

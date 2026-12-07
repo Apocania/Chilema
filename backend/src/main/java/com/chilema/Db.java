@@ -11,11 +11,35 @@ public interface Db {
   @Select("SELECT * FROM users WHERE username=#{name}")
   Map<String, Object> userByName(String name);
 
-  @Select("SELECT id,username,display_name FROM users WHERE id=#{id}")
+  @Select("SELECT id,username,display_name,role FROM users WHERE id=#{id}")
   Map<String, Object> user(long id);
 
   @Select("SELECT id FROM users WHERE id=#{id} FOR UPDATE")
   Long lockUser(long id);
+
+  @Insert(
+      "INSERT INTO users(username,display_name,password_hash,role)"
+          + " VALUES(#{username},#{displayName},#{password},#{role})")
+  int insertUserWithRole(
+      @Param("username") String username,
+      @Param("displayName") String displayName,
+      @Param("password") String password,
+      @Param("role") String role);
+
+  @Insert(
+      "INSERT IGNORE INTO merchant_stores(user_id,store_id) VALUES(#{userId},#{storeId})")
+  void bindMerchantStore(@Param("userId") long userId, @Param("storeId") long storeId);
+
+  @Select("SELECT store_id FROM merchant_stores WHERE user_id=#{userId} ORDER BY store_id")
+  List<Long> merchantStoreIds(long userId);
+
+  @Select("SELECT COUNT(*) FROM merchant_stores WHERE user_id=#{userId} AND store_id=#{storeId}")
+  int ownsStore(@Param("userId") long userId, @Param("storeId") long storeId);
+
+  @Select(
+      "SELECT s.* FROM stores s JOIN merchant_stores ms ON ms.store_id=s.id WHERE"
+          + " ms.user_id=#{userId} ORDER BY s.id")
+  List<Map<String, Object>> merchantStores(long userId);
 
   @Insert(
       "INSERT INTO users(username,display_name,password_hash)"
@@ -46,8 +70,8 @@ public interface Db {
   void session(@Param("hash") String hash, @Param("userId") long userId);
 
   @Select(
-      "SELECT u.id,u.username,u.display_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE"
-          + " s.token_hash=#{hash} AND s.expires_at>UTC_TIMESTAMP(6)")
+      "SELECT u.id,u.username,u.display_name,u.role FROM sessions s JOIN users u ON u.id=s.user_id"
+          + " WHERE s.token_hash=#{hash} AND s.expires_at>UTC_TIMESTAMP(6)")
   Map<String, Object> sessionUser(String hash);
 
   @Delete("DELETE FROM sessions WHERE token_hash=#{hash}")
@@ -65,25 +89,127 @@ public interface Db {
   @Select("SELECT * FROM stores WHERE id=#{id}")
   Map<String, Object> store(long id);
 
-  @Select("SELECT id,store_id FROM products WHERE id=#{id}")
+  @Select("SELECT * FROM stores WHERE id=#{id} FOR UPDATE")
+  Map<String, Object> lockStore(long id);
+
+  @Select("SELECT fulfillment_mode FROM stores WHERE id=#{id}")
+  String storeFulfillmentMode(long id);
+
+  @Update(
+      "UPDATE stores SET name=#{name},category=#{category},description=#{description},"
+          + "is_open=#{open},delivery_fee=#{deliveryFee},packaging_fee=#{packagingFee},"
+          + "min_spend=#{minSpend},discount_threshold=#{discountThreshold},"
+          + "discount_amount=#{discountAmount},eta_minutes=#{etaMinutes},"
+          + "fulfillment_mode=#{fulfillmentMode},version=version+1 WHERE id=#{id}")
+  void updateStore(Map<String, Object> values);
+
+  @Select("SELECT * FROM products WHERE id=#{id} FOR UPDATE")
+  Map<String, Object> lockProduct(long id);
+
+  @Select("SELECT COALESCE(MAX(id),1000)+1 FROM products")
+  long nextProductId();
+
+  @Select("SELECT COALESCE(MAX(id),10000)+1 FROM skus")
+  long nextSkuId();
+
+  @Insert(
+      "INSERT INTO products(id,store_id,name,description,category,tags,image,active,"
+          + "spice_level,ingredients,ingredients_known,attributes_version)"
+          + " VALUES(#{id},#{storeId},#{name},#{description},#{category},#{tags},#{image},"
+          + "#{active},#{spiceLevel},#{ingredients},#{ingredientsKnown},1)")
+  void insertProduct(Map<String, Object> values);
+
+  @Update(
+      "UPDATE products SET name=#{name},description=#{description},category=#{category},"
+          + "tags=#{tags},image=#{image},active=#{active},spice_level=#{spiceLevel},"
+          + "ingredients=#{ingredients},ingredients_known=#{ingredientsKnown},"
+          + "attributes_version=attributes_version+#{attributesBump}"
+          + " WHERE id=#{id} AND store_id=#{storeId}")
+  int updateProduct(Map<String, Object> values);
+
+  @Insert("INSERT INTO skus(id,product_id,name,price,version) VALUES(#{id},#{productId},#{name},#{price},1)")
+  void insertSku(
+      @Param("id") long id,
+      @Param("productId") long productId,
+      @Param("name") String name,
+      @Param("price") long price);
+
+  @Insert("INSERT INTO inventory(sku_id,on_hand,reserved) VALUES(#{skuId},#{onHand},0)")
+  void insertInventory(@Param("skuId") long skuId, @Param("onHand") int onHand);
+
+  @Update("UPDATE skus SET name=#{name},price=#{price},version=version+1 WHERE id=#{id}")
+  int updateSku(@Param("id") long id, @Param("name") String name, @Param("price") long price);
+
+  @Update("UPDATE inventory SET on_hand=#{onHand} WHERE sku_id=#{skuId} AND #{onHand}>=reserved")
+  int setInventoryOnHand(@Param("skuId") long skuId, @Param("onHand") int onHand);
+
+  @Select(
+      "SELECT p.id product_id,p.store_id,p.name product_name,p.description,p.category,p.tags,"
+          + "p.image,p.active,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,"
+          + "s.id sku_id,s.name sku_name,s.price,s.version,i.on_hand,i.reserved,"
+          + "i.on_hand-i.reserved available FROM products p JOIN skus s ON p.id=s.product_id JOIN"
+          + " inventory i ON i.sku_id=s.id WHERE p.store_id=#{storeId} ORDER BY p.id,s.id")
+  List<Map<String, Object>> merchantCatalog(long storeId);
+
+  @Select("SELECT * FROM orders WHERE store_id=#{storeId} ORDER BY created_at DESC LIMIT 100")
+  List<Map<String, Object>> storeOrders(long storeId);
+
+  @Select(
+      "SELECT COUNT(CASE WHEN payment_state='PAID' AND fulfillment_state='NOT_STARTED' THEN 1 END)"
+          + " pending_accept, COUNT(CASE WHEN payment_state='PAID' AND fulfillment_state"
+          + " IN('ACCEPTED','PREPARING','DELIVERING') THEN 1 END) in_progress, COUNT(CASE WHEN"
+          + " payment_state='PAID' THEN 1 END) paid_orders, COALESCE(SUM(CASE WHEN"
+          + " payment_state='PAID' THEN total_amount ELSE 0 END),0) paid_revenue FROM orders WHERE"
+          + " store_id=#{storeId}")
+  Map<String, Object> storeOrderStats(long storeId);
+
+  @Update(
+      "UPDATE orders SET next_run_at=NULL WHERE store_id=#{storeId} AND payment_state='PAID' AND"
+          + " fulfillment_state IN('NOT_STARTED','ACCEPTED','PREPARING')")
+  void pauseStoreAutoFulfillment(long storeId);
+
+  @Update(
+      "UPDATE orders SET next_run_at=DATE_ADD(UTC_TIMESTAMP(6),INTERVAL #{delay} SECOND) WHERE"
+          + " store_id=#{storeId} AND payment_state='PAID' AND fulfillment_state"
+          + " IN('NOT_STARTED','ACCEPTED','PREPARING') AND next_run_at IS NULL")
+  void resumeStoreAutoFulfillment(@Param("storeId") long storeId, @Param("delay") int delay);
+
+  @Insert(
+      "INSERT INTO merchant_audit_logs(user_id,store_id,action,target_type,target_id,summary)"
+          + " VALUES(#{userId},#{storeId},#{action},#{targetType},#{targetId},#{summary})")
+  void insertMerchantAudit(
+      @Param("userId") long userId,
+      @Param("storeId") long storeId,
+      @Param("action") String action,
+      @Param("targetType") String targetType,
+      @Param("targetId") String targetId,
+      @Param("summary") String summary);
+
+  @Select(
+      "SELECT a.id,a.user_id,u.username,u.display_name,a.store_id,a.action,a.target_type,"
+          + "a.target_id,a.summary,a.created_at FROM merchant_audit_logs a JOIN users u ON"
+          + " u.id=a.user_id WHERE a.store_id=#{storeId} ORDER BY a.id DESC LIMIT 50")
+  List<Map<String, Object>> merchantAuditLogs(long storeId);
+
+  @Select("SELECT * FROM products WHERE id=#{id}")
   Map<String, Object> product(long id);
 
   @Select(
       "SELECT p.id product_id,p.store_id,p.name"
-          + " product_name,p.description,p.category,p.tags,p.image,s.id sku_id,s.name"
-          + " sku_name,s.price,s.version,i.on_hand-i.reserved available FROM products p JOIN skus s"
-          + " ON p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE p.active=TRUE AND"
-          + " (#{storeId} IS NULL OR p.store_id=#{storeId}) AND (#{search}='' OR p.name LIKE"
-          + " CONCAT('%',#{search},'%') OR p.tags LIKE CONCAT('%',#{search},'%')) ORDER BY"
-          + " p.id,s.id")
+          + " product_name,p.description,p.category,p.tags,p.image,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
+          + " sku_id,s.name sku_name,s.price,s.version,i.on_hand-i.reserved available FROM products"
+          + " p JOIN skus s ON p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE"
+          + " p.active=TRUE AND (#{storeId} IS NULL OR p.store_id=#{storeId}) AND (#{search}='' OR"
+          + " p.name LIKE CONCAT('%',#{search},'%') OR p.tags LIKE CONCAT('%',#{search},'%')) ORDER"
+          + " BY p.id,s.id")
   List<Map<String, Object>> menu(@Param("storeId") Long storeId, @Param("search") String search);
 
   @Select(
       "SELECT p.id product_id,p.store_id,p.name"
-          + " product_name,p.description,p.tags,p.image,p.active,s.id sku_id,s.name"
-          + " sku_name,s.price,s.version,i.on_hand,i.reserved,i.on_hand-i.reserved available FROM"
-          + " skus s JOIN products p ON p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE"
-          + " s.id=#{id} FOR UPDATE")
+          + " product_name,p.description,p.category,p.tags,p.image,p.active,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,s.id"
+          + " sku_id,s.name sku_name,s.price,s.version,i.on_hand,i.reserved,i.on_hand-i.reserved"
+          + " available FROM skus s JOIN products p ON p.id=s.product_id JOIN inventory i ON"
+          + " i.sku_id=s.id WHERE s.id=#{id} FOR UPDATE")
   Map<String, Object> lockSku(long id);
 
   @Select("SELECT * FROM carts WHERE user_id=#{id}")
@@ -94,9 +220,10 @@ public interface Db {
 
   @Select(
       "SELECT c.sku_id,c.quantity,c.note,s.price,s.name sku_name,s.version,p.id product_id,p.name"
-          + " product_name,p.store_id,p.image,p.active,i.on_hand-i.reserved available FROM"
-          + " cart_items c JOIN skus s ON s.id=c.sku_id JOIN products p ON p.id=s.product_id JOIN"
-          + " inventory i ON i.sku_id=s.id WHERE c.user_id=#{id} ORDER BY c.sku_id")
+          + " product_name,p.store_id,p.category,p.tags,p.image,p.active,p.spice_level,p.ingredients,p.ingredients_known,p.attributes_version,i.on_hand-i.reserved"
+          + " available FROM cart_items c JOIN skus s ON s.id=c.sku_id JOIN products p ON"
+          + " p.id=s.product_id JOIN inventory i ON i.sku_id=s.id WHERE c.user_id=#{id} ORDER BY"
+          + " c.sku_id")
   List<Map<String, Object>> cartItems(long id);
 
   @Delete("DELETE FROM cart_items WHERE user_id=#{id}")
@@ -132,9 +259,9 @@ public interface Db {
   void claim(@Param("userId") long userId, @Param("id") long id);
 
   @Select(
-      "SELECT c.*,t.store_id,t.threshold_amount,t.discount_amount,t.expires_at FROM user_coupons c"
-          + " JOIN coupon_templates t ON t.id=c.template_id WHERE c.id=#{id} AND"
-          + " c.user_id=#{userId} FOR UPDATE")
+      "SELECT c.*,t.store_id,t.name coupon_name,t.threshold_amount,t.discount_amount,t.expires_at"
+          + " FROM user_coupons c JOIN coupon_templates t ON t.id=c.template_id WHERE c.id=#{id}"
+          + " AND c.user_id=#{userId} FOR UPDATE")
   Map<String, Object> lockCoupon(@Param("userId") long userId, @Param("id") long id);
 
   @Update("UPDATE user_coupons SET state=#{state},order_id=#{orderId} WHERE id=#{id}")
@@ -152,9 +279,9 @@ public interface Db {
 
   @Insert(
       "INSERT INTO"
-          + " quotes(id,user_id,store_id,cart_version,address_id,coupon_id,fingerprint,snapshot,expires_at)"
+          + " quotes(id,user_id,store_id,cart_version,address_id,coupon_id,fingerprint,snapshot,expires_at,source_type,source_id,source_version)"
           + " VALUES(#{id},#{userId},#{storeId},#{version},#{addressId},#{couponId},#{fingerprint},#{snapshot},DATE_ADD(UTC_TIMESTAMP(6),INTERVAL"
-          + " #{ttl} SECOND))")
+          + " #{ttl} SECOND),COALESCE(#{sourceType},'CART'),#{sourceId},#{sourceVersion})")
   void quote(Map<String, Object> values);
 
   @Select("SELECT * FROM quotes WHERE id=#{id} AND user_id=#{userId} FOR UPDATE")

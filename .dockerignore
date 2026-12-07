@@ -1,0 +1,21 @@
+# API and Agent share one public tool contract. No runtime files or .env reach the builder.
+**
+!agent/
+!agent/Dockerfile
+!agent/requirements.lock
+!agent/chilema_agent/
+!agent/chilema_agent/**
+agent/chilema_agent/__pycache__/
+!contracts/
+!contracts/agent-tools.schema.json
+!skills/
+!skills/*/
+!skills/*/SKILL.md
+!backend/
+!backend/Dockerfile
+!backend/pom.xml
+!backend/mvnw
+!backend/.mvn/
+!backend/.mvn/**
+!backend/src/
+!backend/src/**

@@ -34,6 +34,25 @@ public class SeedService {
       db.opening(id);
       db.createAddress(id);
     }
+    seedMerchant("merchant1", "一碗好饭店长", 1L);
+    seedMerchant("merchant2", "青禾轻食店长", 2L);
+  }
+
+  private void seedMerchant(String username, String displayName, long storeId) {
+    if (db.store(storeId) == null) return;
+    var existing = db.userByName(username);
+    long userId;
+    if (existing == null) {
+      db.insertUserWithRole(username, displayName, encoder.encode(password), "MERCHANT");
+      userId = n(db.userByName(username), "id");
+      db.createCart(userId);
+      db.createWallet(userId);
+      db.opening(userId);
+      db.createAddress(userId);
+    } else {
+      userId = n(existing, "id");
+    }
+    db.bindMerchantStore(userId, storeId);
   }
 
   @Bean

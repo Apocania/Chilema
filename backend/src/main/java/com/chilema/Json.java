@@ -16,6 +16,10 @@ public class Json {
     return mapper.writeValueAsString(value);
   }
 
+  public <T> T convert(Object value, Class<T> type) {
+    return mapper.convertValue(value, type);
+  }
+
   public String canonical(Object value) {
     return mapper
         .writer()

@@ -1,0 +1,48 @@
+name: chilema-fault-checks
+services:
+  mysql:
+    image: mysql:8.4.7
+    environment:
+      MYSQL_DATABASE: chilema_lab
+      MYSQL_USER: chilema
+      MYSQL_PASSWORD: fault-check-local
+      MYSQL_ROOT_PASSWORD: fault-check-root-local
+    command:
+      [
+        "--character-set-server=utf8mb4",
+        "--collation-server=utf8mb4_0900_ai_ci",
+        "--default-time-zone=+00:00",
+        "--log-bin-trust-function-creators=1",
+      ]
+    ports: ["127.0.0.1:13308:3306"]
+    volumes: ["fault-mysql:/var/lib/mysql"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  redis:
+    image: redis:8.2.3-alpine
+    ports: ["127.0.0.1:16381:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  rabbitmq:
+    image: rabbitmq:4.2.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: chilema
+      RABBITMQ_DEFAULT_PASS: fault-check-local
+    ports: ["127.0.0.1:35673:5672", "127.0.0.1:35672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+volumes:
+  fault-mysql:

@@ -33,6 +33,96 @@ export const settings = readJson(settingsFile) ?? {
   authSecret: randomBytes(32).toString("hex"),
 };
 if (!fs.existsSync(settingsFile)) writeJson(settingsFile, settings);
+// Provider credentials are never stored here. Remove the obsolete decryption master.
+delete env.AGENT_ENCRYPTION_KEY;
+if (Object.hasOwn(settings, "agentEncryptionKey")) {
+  delete settings.agentEncryptionKey;
+  writeJson(settingsFile, settings);
+}
+if (fs.existsSync(dotenv)) {
+  const contents = fs.readFileSync(dotenv, "utf8");
+  const cleaned = contents.replace(/^AGENT_ENCRYPTION_KEY=.*(?:\r?\n|$)/gm, "");
+  if (cleaned !== contents) fs.writeFileSync(dotenv, cleaned, { mode: 0o600 });
+}
+// Persist only internal service identities; provider credentials never enter this object.
+if (
+  !settings.agentAdminToken ||
+  !settings.agentWorkerToken ||
+  (env.AGENT_ADMIN_TOKEN &&
+    settings.agentAdminToken !== env.AGENT_ADMIN_TOKEN) ||
+  (env.AGENT_WORKER_TOKEN &&
+    settings.agentWorkerToken !== env.AGENT_WORKER_TOKEN)
+) {
+  settings.agentAdminToken =
+    env.AGENT_ADMIN_TOKEN ||
+    settings.agentAdminToken ||
+    randomBytes(32).toString("hex");
+  settings.agentWorkerToken =
+    env.AGENT_WORKER_TOKEN ||
+    settings.agentWorkerToken ||
+    randomBytes(32).toString("hex");
+  writeJson(settingsFile, settings);
+}
+if (!settings.agentIdentities) {
+  settings.agentIdentities = {
+    dev: {
+      adminToken: settings.agentAdminToken,
+      workerToken: settings.agentWorkerToken,
+    },
+    lab: {
+      adminToken: randomBytes(32).toString("hex"),
+      workerToken: randomBytes(32).toString("hex"),
+    },
+  };
+  writeJson(settingsFile, settings);
+}
+export const agentIdentity = (target) => settings.agentIdentities[target];
+
+// Build tools and Vite receive only OS runtime essentials plus their explicit configuration.
+export function runtimeEnvironment(extra = {}) {
+  const allowed = new Set([
+    "PATH",
+    "PATHEXT",
+    "SYSTEMROOT",
+    "WINDIR",
+    "COMSPEC",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "HOME",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "COMMONPROGRAMFILES",
+    "PROCESSOR_ARCHITECTURE",
+    "OS",
+    "USERNAME",
+    "USERDOMAIN",
+    "JAVA_HOME",
+    "TERM",
+    "CI",
+    "NO_COLOR",
+    "FORCE_COLOR",
+    "LANG",
+    "LC_ALL",
+    "DOCKER_CONFIG",
+    "DOCKER_HOST",
+    "DOCKER_CONTEXT",
+    "DOCKER_CERT_PATH",
+    "DOCKER_TLS_VERIFY",
+  ]);
+  return {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([key]) =>
+        allowed.has(key.toUpperCase()),
+      ),
+    ),
+    ...extra,
+  };
+}
 export const urls = {
   admin: "http://127.0.0.1:4180",
   dev: "http://127.0.0.1:5173",
@@ -46,6 +136,8 @@ export const buildId = () =>
   digest(
     [
       "backend/src/main",
+      "agent/chilema_agent",
+      "contracts/agent-tools.schema.json",
       "backend/pom.xml",
       "frontend/src",
       "frontend/package.json",
@@ -61,7 +153,9 @@ export const buildId = () =>
             .readdirSync(p, { withFileTypes: true })
             .flatMap((e) =>
               e.isDirectory()
-                ? walk(path.join(p, e.name))
+                ? e.name === "__pycache__"
+                  ? []
+                  : walk(path.join(p, e.name))
                 : e.name.endsWith(".jpg")
                   ? []
                   : [fs.readFileSync(path.join(p, e.name))],

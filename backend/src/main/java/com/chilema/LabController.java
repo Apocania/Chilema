@@ -26,7 +26,7 @@ public class LabController {
   private final String sessionCookie;
   private static final Map<String, String> TABLES =
       Map.ofEntries(
-          Map.entry("users", "id,username,display_name"),
+          Map.entry("users", "id,username,display_name,role"),
           Map.entry("orders", "*"),
           Map.entry("payments", "*"),
           Map.entry("refunds", "*"),
@@ -43,7 +43,9 @@ public class LabController {
           Map.entry("lab_rules", "*"),
           Map.entry("products", "*"),
           Map.entry("skus", "*"),
-          Map.entry("stores", "*"));
+          Map.entry("stores", "*"),
+          Map.entry("merchant_stores", "*"),
+          Map.entry("merchant_audit_logs", "*"));
 
   public LabController(
       JdbcTemplate jdbc,
@@ -163,6 +165,26 @@ public class LabController {
         product,
         store);
     jdbc.update("INSERT INTO skus(id,product_id,name,price) VALUES(?,?,'标准份',2200)", sku, product);
+    if (input.get("category") instanceof String category) {
+      if (!Set.of("家常菜", "轻食", "面食", "饮品").contains(category))
+        throw new ApiException(400, "INVALID_FIXTURE", "验收类目无效");
+      jdbc.update("UPDATE stores SET category=? WHERE id=?", category, store);
+    }
+    if (input.get("productName") instanceof String productName) {
+      if (productName.isBlank() || productName.length() > 100)
+        throw new ApiException(400, "INVALID_FIXTURE", "验收餐品名称无效");
+      jdbc.update("UPDATE products SET name=? WHERE id=?", productName, product);
+    }
+    if (Boolean.TRUE.equals(input.get("declaredRecipe")))
+      jdbc.update(
+          "UPDATE products SET"
+              + " spice_level=0,ingredients_known=TRUE,ingredients=JSON_ARRAY('鸡肉','大米') WHERE"
+              + " id=?",
+          product);
+    if (Boolean.TRUE.equals(input.get("personalizationPreview")))
+      for (var actor : actors)
+        jdbc.update(
+            "INSERT INTO user_profile_state(user_id,data_origin) VALUES(?,'TEST')", n(actor, "id"));
     jdbc.update("INSERT INTO inventory(sku_id,on_hand,reserved) VALUES(?,?,0)", sku, stock);
     jdbc.update(
         "INSERT INTO coupon_templates(id,store_id,name,threshold_amount,discount_amount,expires_at)"

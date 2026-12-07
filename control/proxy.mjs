@@ -2,19 +2,22 @@ import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { urls, digest, sleep } from "./config.mjs";
 
-export function makeProxy(jobs) {
+export function makeProxy(
+  jobs,
+  { apiBase = urls.labApi, webBase = urls.lab, publicBase = urls.proxy } = {},
+) {
   const tickets = new Map();
   jobs.handoff = (runId) => {
     const run = jobs.runs.get(runId);
     if (!run) throw new Error("场景不存在");
     const ticket = randomBytes(24).toString("hex");
     tickets.set(ticket, { runId, expires: Date.now() + 120000 });
-    return urls.proxy + "/__lab/enter?ticket=" + ticket;
+    return publicBase + "/__lab/enter?ticket=" + ticket;
   };
   return http.createServer(async (req, res) => {
     const start = Date.now();
     try {
-      const url = new URL(req.url, urls.proxy);
+      const url = new URL(req.url, publicBase);
       if (url.pathname === "/__lab/enter") {
         const entry = tickets.get(url.searchParams.get("ticket"));
         tickets.delete(url.searchParams.get("ticket"));
@@ -30,7 +33,7 @@ export function makeProxy(jobs) {
             actor.sessionCookie +
             "; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800",
           Location:
-            urls.lab + "/?labStore=" + f.storeId + "&labRun=" + entry.runId,
+            webBase + "/?labStore=" + f.storeId + "&labRun=" + entry.runId,
           "Cache-Control": "no-store",
         });
         return res.end();
@@ -70,19 +73,22 @@ export function makeProxy(jobs) {
         await sleep(3000);
       const headers = {
         ...req.headers,
-        host: "127.0.0.1:18080",
+        host: new URL(apiBase).host,
         ...(runId ? { "x-lab-run": runId } : {}),
       };
       delete headers.connection;
       const upstream = http.request(
-        urls.labApi + req.url,
+        apiBase + req.url,
         { method: req.method, headers },
         (reply) => {
           const shouldDrop =
             fault?.kind === "payment-response-loss" &&
             !fault.dropped &&
             req.method === "POST" &&
-            url.pathname.endsWith("/payments") &&
+            (url.pathname.endsWith("/payments") ||
+              /^\/api\/v1\/agent\/cards\/[^/]+\/checkout$/.test(
+                url.pathname,
+              )) &&
             reply.statusCode === 200;
           if (shouldDrop) {
             fault.dropped = true;
@@ -94,6 +100,7 @@ export function makeProxy(jobs) {
                 status: 0,
                 upstreamStatus: 200,
                 kind: "response-dropped-after-commit",
+                keyHash: digest(req.headers["idempotency-key"] ?? ""),
                 durationMs: Date.now() - start,
               });
               req.socket.destroy();

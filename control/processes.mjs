@@ -13,6 +13,8 @@ import {
   until,
   sleep,
   digest,
+  agentIdentity,
+  runtimeEnvironment,
 } from "./config.mjs";
 
 export async function portOpen(port) {
@@ -59,7 +61,7 @@ export class Processes {
     return new Promise((resolve, reject) => {
       const child = spawn(file, args, {
         cwd,
-        env: { ...env, ...extraEnv },
+        env: runtimeEnvironment(extraEnv),
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -184,7 +186,7 @@ export class Processes {
     this.specs.set(name, { file, args, extraEnv });
     const child = spawn(file, args, {
       cwd: root,
-      env: { ...env, ...extraEnv },
+      env: runtimeEnvironment(extraEnv),
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -229,7 +231,9 @@ export class Processes {
           command
             .toLowerCase()
             .includes(root.toLowerCase().replace(/[\\/]$/, "")) &&
-          (command.includes("ChilemaApplication") || command.includes("vite"))
+          (command.includes("ChilemaApplication") ||
+            command.includes("vite") ||
+            command.includes("chilema_agent"))
         )
           process.kill(pid);
       } catch {}
@@ -250,8 +254,8 @@ export class Processes {
     try {
       await this.cleanOrphans();
       await this.docker(["version", "--format", "{{.Server.Version}}"]);
-      await this.docker(["compose", "stop", "api", "web"]);
-      for (const p of [8080, 18080, 5173, 5174])
+      await this.docker(["compose", "stop", "api", "web", "agent"]);
+      for (const p of [8080, 18080, 5173, 5174, 18100, 18101])
         if (await portOpen(p))
           throw new Error(`端口 ${p} 已被其他进程占用，请先查看对应进程`);
       await this.docker([
@@ -287,6 +291,10 @@ export class Processes {
           RABBIT_PASSWORD: env.RABBIT_PASSWORD ?? "chilema-local",
           SESSION_COOKIE: labMode ? "CHILEMA_LAB_SESSION" : "CHILEMA_SESSION",
           CSRF_COOKIE: labMode ? "CHILEMA_LAB_CSRF" : "XSRF-TOKEN",
+          AGENT_ADMIN_TOKEN: agentIdentity(labMode ? "lab" : "dev").adminToken,
+          AGENT_WORKER_TOKEN: agentIdentity(labMode ? "lab" : "dev")
+            .workerToken,
+          AGENT_SERVICE_URL: `http://127.0.0.1:${labMode ? 18101 : 18100}`,
         };
         this.child(
           name,
@@ -314,6 +322,53 @@ export class Processes {
         return true;
       }, 120000);
       if (this.cancelRequested) throw new Error("启动已取消");
+      const agentPython = path.join(
+        root,
+        ".tools",
+        "agent-venv",
+        process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+      );
+      if (fs.existsSync(agentPython)) {
+        for (const [name, port, api] of [
+          ["dev-agent", 18100, urls.devApi],
+          ["lab-agent", 18101, urls.labApi],
+        ])
+          this.child(
+            name,
+            agentPython,
+            [
+              "-m",
+              "uvicorn",
+              "chilema_agent.app:app",
+              "--app-dir",
+              path.join(root, "agent"),
+              "--host",
+              "127.0.0.1",
+              "--port",
+              String(port),
+              "--no-access-log",
+              "--workers",
+              "1",
+            ],
+            {
+              PYTHONPATH: path.join(root, "agent"),
+              AGENT_API_URL: api,
+              AGENT_WORKER_TOKEN: agentIdentity(
+                name === "lab-agent" ? "lab" : "dev",
+              ).workerToken,
+              AGENT_ADMIN_TOKEN: agentIdentity(
+                name === "lab-agent" ? "lab" : "dev",
+              ).adminToken,
+            },
+          );
+        await until(
+          async () => (await portOpen(18100)) && (await portOpen(18101)),
+          15000,
+        );
+      } else
+        this.log(
+          "Agent Python 依赖未安装：运行 scripts/bootstrap-agent.ps1；手动点餐仍可使用",
+        );
       for (const [name, port, target, isLab] of [
         ["dev-web", 5173, urls.devApi, false],
         ["lab-web", 5174, urls.proxy, true],

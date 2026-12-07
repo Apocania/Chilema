@@ -17,6 +17,7 @@ jobs:
         run: |
           node scripts/repository-check.mjs --self-test
           node scripts/repository-check.mjs
+          node --test control/model-settings.test.mjs
           for file in control/*.mjs control/public/app.js scripts/*.mjs; do node --check "$file"; done
   verify:
     needs: source-hygiene
@@ -36,6 +37,12 @@ jobs:
             cache: pnpm,
             cache-dependency-path: frontend/pnpm-lock.yaml,
           }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Agent provider contracts and durable-step recovery
+        run: |
+          python -m pip install -r agent/requirements.lock
+          PYTHONPATH=agent python -m unittest discover -s agent/tests -v
       - name: Java tests including real containers
         run: |
           chmod +x backend/mvnw
@@ -48,6 +55,7 @@ jobs:
           pnpm test:api
           pnpm build
           pnpm exec playwright install --with-deps chromium
+          pnpm test:agent-ui
       - name: Start the actual application
         run: |
           docker compose up -d --build

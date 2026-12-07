@@ -18,3 +18,4 @@ Set-Content -LiteralPath (Join-Path $taskTools 'maven-version.txt') -Value $task
 if($LASTEXITCODE -ne 0){throw 'Maven/Java environment check failed'}
 Push-Location (Join-Path $taskRoot 'frontend')
 try { & pnpm.cmd install --frozen-lockfile --store-dir (Join-Path $taskRoot '.cache\pnpm'); if($LASTEXITCODE -ne 0){throw 'Frontend dependencies failed'} } finally {Pop-Location}
+& (Join-Path $PSScriptRoot 'bootstrap-agent.ps1')

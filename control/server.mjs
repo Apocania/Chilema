@@ -16,6 +16,7 @@ import {
   until,
 } from "./config.mjs";
 import { Processes, portOpen } from "./processes.mjs";
+import { modelSettings } from "./model-settings.mjs";
 import { csrf, checkCsrf, user, requireAdmin, login, logout } from "./auth.mjs";
 import { Jobs } from "./jobs.mjs";
 import { scenarios } from "./scenarios.mjs";
@@ -46,6 +47,10 @@ function json(res, value, status = 200) {
         "controlToken",
         "ownerToken",
         "authSecret",
+        "apiKey",
+        "agentAdminToken",
+        "agentWorkerToken",
+        "agentEncryptionKey",
       ].includes(key)
         ? undefined
         : v,
@@ -59,7 +64,12 @@ async function body(req) {
     if (text.length > 65536)
       throw Object.assign(new Error("请求过大"), { status: 413 });
   }
-  return text ? JSON.parse(text) : {};
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    // JSON parser diagnostics may include a slice of the submitted Key.
+    throw Object.assign(new Error("JSON 请求格式无效"), { status: 400 });
+  }
 }
 function open(url) {
   if (process.platform === "win32")
@@ -242,6 +252,41 @@ export async function main({ open: shouldOpen = true } = {}) {
           });
         }
         if (p === "/admin-api/logs") return json(res, { lines: manager.logs });
+        if (
+          [
+            "/admin-api/model-settings",
+            "/admin-api/model-settings/test",
+          ].includes(p)
+        ) {
+          const target =
+            url.searchParams.get("target") === "lab" ? "lab" : "dev";
+          const test = p.endsWith("/test");
+          if (
+            !(
+              (test && req.method === "POST") ||
+              (!test && ["GET", "PUT"].includes(req.method))
+            )
+          )
+            return json(res, { message: "请求方式无效" }, 405);
+          try {
+            const result = await modelSettings(
+              target,
+              req.method,
+              req.method === "PUT" ? await body(req) : undefined,
+              test,
+            );
+            return json(res, result.body, result.status);
+          } catch {
+            return json(
+              res,
+              {
+                message:
+                  "无法连接业务或 Agent 服务，请检查环境状态；Key 不会持久保存",
+              },
+              503,
+            );
+          }
+        }
         if (p === "/admin-api/start" && req.method === "POST") {
           start();
           return json(res, { starting: true }, 202);

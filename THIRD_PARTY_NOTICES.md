@@ -11,6 +11,13 @@ code retains its original license; the project license does not replace it.
   `frontend/pnpm-lock.yaml`. Their own license files and package metadata apply.
   Dependency binaries, installed packages and built application bundles are not
   included in this source repository.
+- Python dependencies, including LangGraph and its transitive dependencies, are
+  pinned in `agent/requirements.lock`. Their upstream package licenses apply;
+  installing a dependency does not enable its hosted service or cloud tracing.
+  The application disables LangSmith tracing for local Agent graph execution.
+- The project-authored meal and coupon method packages in `skills/` follow the
+  [Agent Skills format](https://agentskills.io/specification); they do not bundle
+  third-party skill content.
 - k6 is an independently installed Grafana tool. The pinned installer downloads
   the official release and validates its checksum. Its executable and bundled
   dashboard HTML are excluded from this repository.

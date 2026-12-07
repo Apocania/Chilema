@@ -54,6 +54,10 @@ springdoc:
   swagger-ui:
     path: /api/docs
 chilema:
+  agent:
+    admin-token: ${AGENT_ADMIN_TOKEN:}
+    worker-token: ${AGENT_WORKER_TOKEN:}
+    service-url: ${AGENT_SERVICE_URL:http://127.0.0.1:18100}
   session-cookie: ${SESSION_COOKIE:CHILEMA_SESSION}
   csrf-cookie: ${CSRF_COOKIE:XSRF-TOKEN}
   lab:

@@ -26,7 +26,7 @@ public class LabController {
   private final String sessionCookie;
   private static final Map<String, String> TABLES =
       Map.ofEntries(
-          Map.entry("users", "id,username,display_name"),
+          Map.entry("users", "id,username,display_name,role"),
           Map.entry("orders", "*"),
           Map.entry("payments", "*"),
           Map.entry("refunds", "*"),
@@ -43,7 +43,9 @@ public class LabController {
           Map.entry("lab_rules", "*"),
           Map.entry("products", "*"),
           Map.entry("skus", "*"),
-          Map.entry("stores", "*"));
+          Map.entry("stores", "*"),
+          Map.entry("merchant_stores", "*"),
+          Map.entry("merchant_audit_logs", "*"));
 
   public LabController(
       JdbcTemplate jdbc,

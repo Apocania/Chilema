@@ -50,13 +50,30 @@ public class CatalogService {
         "discountAmount",
         n(row, "discount_amount"),
         "etaMinutes",
-        n(row, "eta_minutes"));
+        n(row, "eta_minutes"),
+        "fulfillmentMode",
+        row.get("fulfillment_mode") == null ? "SIMULATED" : s(row, "fulfillment_mode"));
+  }
+
+  private static final String MENU_CACHE_PREFIX = "chilema:menu:v2:";
+
+  public void evictMenu(long storeId) {
+    try {
+      redis.delete(
+          List.of(
+              MENU_CACHE_PREFIX + storeId,
+              MENU_CACHE_PREFIX + storeId + ":lock",
+              MENU_CACHE_PREFIX + "all",
+              MENU_CACHE_PREFIX + "all:lock"));
+    } catch (org.springframework.dao.DataAccessException ignored) {
+      /* Cache eviction is best-effort; transactions never fail because Redis is unavailable. */
+    }
   }
 
   public Map<String, Object> menu(Long storeId, String search) {
     if (storeId != null && db.store(storeId) == null)
       throw new ApiException(404, "STORE_NOT_FOUND", "店铺不存在");
-    String key = "chilema:menu:v2:" + (storeId == null ? "all" : storeId);
+    String key = MENU_CACHE_PREFIX + (storeId == null ? "all" : storeId);
     if (!search.isBlank()) return loadMenu(storeId, search);
     String token = id();
     boolean locked = false;

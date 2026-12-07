@@ -1,0 +1,682 @@
+package com.chilema;
+
+import static com.chilema.ApiException.require;
+import static com.chilema.Data.*;
+
+import java.util.*;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+@Service
+public class MerchantService implements CatalogManagement {
+  private final Db db;
+  private final CatalogService catalog;
+  private final FulfillmentService fulfillment;
+  private final OrderService orders;
+  private final Json json;
+
+  public MerchantService(
+      Db db, CatalogService catalog, FulfillmentService fulfillment, OrderService orders, Json json) {
+    this.db = db;
+    this.catalog = catalog;
+    this.fulfillment = fulfillment;
+    this.orders = orders;
+    this.json = json;
+  }
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public List<Map<String, Object>> stores(long userId) {
+    List<Map<String, Object>> result = new ArrayList<>();
+    for (var row : db.merchantStores(userId)) {
+      long storeId = n(row, "id");
+      var stats = db.storeOrderStats(storeId);
+      var view = new LinkedHashMap<>(catalog.storeView(row));
+      view.put("version", n(row, "version"));
+      view.put(
+          "stats",
+          map(
+              "pendingAccept",
+              n(stats, "pending_accept"),
+              "inProgress",
+              n(stats, "in_progress"),
+              "paidOrders",
+              n(stats, "paid_orders"),
+              "paidRevenue",
+              n(stats, "paid_revenue")));
+      result.add(view);
+    }
+    return result;
+  }
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Map<String, Object> catalog(long userId, long storeId) {
+    requireOwnedStore(userId, storeId);
+    var store = db.store(storeId);
+    if (store == null) throw new ApiException(404, "STORE_NOT_FOUND", "店铺不存在");
+    Map<Long, Map<String, Object>> products = new LinkedHashMap<>();
+    for (var row : db.merchantCatalog(storeId)) {
+      long productId = n(row, "product_id");
+      var product =
+          products.computeIfAbsent(
+              productId,
+              k ->
+                  map(
+                      "id",
+                      productId,
+                      "storeId",
+                      n(row, "store_id"),
+                      "name",
+                      s(row, "product_name"),
+                      "description",
+                      s(row, "description"),
+                      "category",
+                      s(row, "category"),
+                      "tags",
+                      parseTags(s(row, "tags")),
+                      "image",
+                      s(row, "image"),
+                      "active",
+                      bool(row, "active"),
+                      "spiceLevel",
+                      parseSpiceLevel(row.get("spice_level")),
+                      "ingredientsKnown",
+                      bool(row, "ingredients_known"),
+                      "ingredients",
+                      parseIngredients(row.get("ingredients")),
+                      "attributesVersion",
+                      row.get("attributes_version") == null ? 1L : n(row, "attributes_version"),
+                      "skus",
+                      new ArrayList<Map<String, Object>>()));
+      @SuppressWarnings("unchecked")
+      var skus = (List<Map<String, Object>>) product.get("skus");
+      skus.add(
+          map(
+              "id",
+              n(row, "sku_id"),
+              "name",
+              s(row, "sku_name"),
+              "price",
+              n(row, "price"),
+              "version",
+              n(row, "version"),
+              "onHand",
+              n(row, "on_hand"),
+              "reserved",
+              n(row, "reserved"),
+              "available",
+              n(row, "available")));
+    }
+    var storeView = new LinkedHashMap<>(catalog.storeView(store));
+    storeView.put("version", n(store, "version"));
+    return map("store", storeView, "products", new ArrayList<>(products.values()));
+  }
+
+  @Override
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> updateStore(
+      long userId, long storeId, MerchantRequests.UpdateStore request) {
+    requireOwnedStore(userId, storeId);
+    if (request.discountAmount() > 0 && request.discountThreshold() <= 0)
+      throw new ApiException(400, "INVALID_DISCOUNT", "设置满减优惠时门槛必须大于 0");
+    if (request.discountAmount() > request.discountThreshold())
+      throw new ApiException(400, "INVALID_DISCOUNT", "满减优惠金额不能大于满减门槛");
+    var before = db.lockStore(storeId);
+    if (before == null) throw new ApiException(404, "STORE_NOT_FOUND", "店铺不存在");
+    String prevMode =
+        before.get("fulfillment_mode") == null ? "SIMULATED" : s(before, "fulfillment_mode");
+    String nextMode = request.fulfillmentMode();
+    db.updateStore(
+        map(
+            "id",
+            storeId,
+            "name",
+            request.name().trim(),
+            "category",
+            request.category().trim(),
+            "description",
+            request.description().trim(),
+            "open",
+            request.open(),
+            "deliveryFee",
+            request.deliveryFee(),
+            "packagingFee",
+            request.packagingFee(),
+            "minSpend",
+            request.minSpend(),
+            "discountThreshold",
+            request.discountThreshold(),
+            "discountAmount",
+            request.discountAmount(),
+            "etaMinutes",
+            request.etaMinutes(),
+            "fulfillmentMode",
+            nextMode));
+    if (!prevMode.equals(nextMode)) {
+      if ("MERCHANT".equals(nextMode)) {
+        db.pauseStoreAutoFulfillment(storeId);
+      } else {
+        db.resumeStoreAutoFulfillment(storeId, fulfillment.defaultAcceptanceDelay());
+      }
+    }
+    db.insertMerchantAudit(
+        userId,
+        storeId,
+        "UPDATE_STORE",
+        "STORE",
+        String.valueOf(storeId),
+        String.format(
+            "更新店铺设置：营业=%s，履约=%s，配送=%s，包装=%s，起送=%s",
+            request.open() ? "营业中" : "休息中",
+            "MERCHANT".equals(nextMode) ? "商家接单" : "模拟履约",
+            formatFen(request.deliveryFee()),
+            formatFen(request.packagingFee()),
+            formatFen(request.minSpend())));
+    evictAfterCommit(storeId);
+    var updated = db.store(storeId);
+    var view = new LinkedHashMap<>(catalog.storeView(updated));
+    view.put("version", n(updated, "version"));
+    return view;
+  }
+
+  @Override
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> createProduct(
+      long userId, long storeId, MerchantRequests.CreateProduct request) {
+    requireOwnedStore(userId, storeId);
+    if (db.store(storeId) == null) throw new ApiException(404, "STORE_NOT_FOUND", "店铺不存在");
+    db.lockSeed();
+    long productId = db.nextProductId();
+    long skuId = db.nextSkuId();
+    String tags = normalizeTags(request.tags());
+    var declared = normalizeDeclaredIngredients(request.ingredientsKnown(), request.ingredients());
+    db.insertProduct(
+        map(
+            "id",
+            productId,
+            "storeId",
+            storeId,
+            "name",
+            request.name().trim(),
+            "description",
+            request.description().trim(),
+            "category",
+            request.category().trim(),
+            "tags",
+            tags,
+            "image",
+            request.image(),
+            "active",
+            request.active(),
+            "spiceLevel",
+            request.spiceLevel(),
+            "ingredients",
+            declared.jsonValue(),
+            "ingredientsKnown",
+            declared.known()));
+    db.insertSku(skuId, productId, request.skuName().trim(), request.price());
+    db.insertInventory(skuId, request.onHand());
+    db.insertMerchantAudit(
+        userId,
+        storeId,
+        "CREATE_PRODUCT",
+        "PRODUCT",
+        String.valueOf(productId),
+        String.format(
+            "新增菜品「%s」及规格「%s」（%s，库存%d%s）",
+            request.name().trim(),
+            request.skuName().trim(),
+            formatFen(request.price()),
+            request.onHand(),
+            formatDietarySuffix(request.spiceLevel(), declared.known(), declared.items())));
+    evictAfterCommit(storeId);
+    return map(
+        "id",
+        productId,
+        "storeId",
+        storeId,
+        "name",
+        request.name().trim(),
+        "description",
+        request.description().trim(),
+        "category",
+        request.category().trim(),
+        "tags",
+        parseTags(tags),
+        "image",
+        request.image(),
+        "active",
+        request.active(),
+        "spiceLevel",
+        request.spiceLevel(),
+        "ingredientsKnown",
+        declared.known(),
+        "ingredients",
+        declared.items(),
+        "attributesVersion",
+        1L,
+        "skus",
+        List.of(
+            map(
+                "id",
+                skuId,
+                "name",
+                request.skuName().trim(),
+                "price",
+                request.price(),
+                "version",
+                1L,
+                "onHand",
+                request.onHand(),
+                "reserved",
+                0,
+                "available",
+                request.onHand())));
+  }
+
+  @Override
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> updateProduct(
+      long userId, long storeId, long productId, MerchantRequests.UpdateProduct request) {
+    requireOwnedStore(userId, storeId);
+    var product = db.lockProduct(productId);
+    if (product == null || n(product, "store_id") != storeId)
+      throw new ApiException(404, "PRODUCT_NOT_FOUND", "本店不存在该菜品");
+    String tags = normalizeTags(request.tags());
+    Integer prevSpice = parseSpiceLevel(product.get("spice_level"));
+    boolean prevKnown = bool(product, "ingredients_known");
+    List<String> prevIngredients = parseIngredients(product.get("ingredients"));
+    long prevAttrVersion =
+        product.get("attributes_version") == null ? 1L : n(product, "attributes_version");
+    var declared = normalizeDeclaredIngredients(request.ingredientsKnown(), request.ingredients());
+    boolean attrsChanged =
+        !Objects.equals(prevSpice, request.spiceLevel())
+            || prevKnown != declared.known()
+            || !prevIngredients.equals(declared.items());
+    int attributesBump = attrsChanged ? 1 : 0;
+    db.updateProduct(
+        map(
+            "id",
+            productId,
+            "storeId",
+            storeId,
+            "name",
+            request.name().trim(),
+            "description",
+            request.description().trim(),
+            "category",
+            request.category().trim(),
+            "tags",
+            tags,
+            "image",
+            request.image(),
+            "active",
+            request.active(),
+            "spiceLevel",
+            request.spiceLevel(),
+            "ingredients",
+            declared.jsonValue(),
+            "ingredientsKnown",
+            declared.known(),
+            "attributesBump",
+            attributesBump));
+    db.insertMerchantAudit(
+        userId,
+        storeId,
+        "UPDATE_PRODUCT",
+        "PRODUCT",
+        String.valueOf(productId),
+        String.format(
+            "更新菜品「%s」（状态=%s%s）",
+            request.name().trim(),
+            request.active() ? "上架" : "下架",
+            attrsChanged
+                ? formatDietarySuffix(request.spiceLevel(), declared.known(), declared.items())
+                : ""));
+    evictAfterCommit(storeId);
+    return map(
+        "id",
+        productId,
+        "storeId",
+        storeId,
+        "name",
+        request.name().trim(),
+        "description",
+        request.description().trim(),
+        "category",
+        request.category().trim(),
+        "tags",
+        parseTags(tags),
+        "image",
+        request.image(),
+        "active",
+        request.active(),
+        "spiceLevel",
+        request.spiceLevel(),
+        "ingredientsKnown",
+        declared.known(),
+        "ingredients",
+        declared.items(),
+        "attributesVersion",
+        prevAttrVersion + attributesBump);
+  }
+
+  @Override
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> createSku(
+      long userId, long storeId, long productId, MerchantRequests.CreateSku request) {
+    requireOwnedStore(userId, storeId);
+    var product = db.lockProduct(productId);
+    if (product == null || n(product, "store_id") != storeId)
+      throw new ApiException(404, "PRODUCT_NOT_FOUND", "本店不存在该菜品");
+    db.lockSeed();
+    long skuId = db.nextSkuId();
+    db.insertSku(skuId, productId, request.name().trim(), request.price());
+    db.insertInventory(skuId, request.onHand());
+    db.insertMerchantAudit(
+        userId,
+        storeId,
+        "CREATE_SKU",
+        "SKU",
+        String.valueOf(skuId),
+        String.format(
+            "为菜品「%s」新增规格「%s」（%s，库存%d）",
+            s(product, "name"), request.name().trim(), formatFen(request.price()), request.onHand()));
+    evictAfterCommit(storeId);
+    return map(
+        "id",
+        skuId,
+        "productId",
+        productId,
+        "name",
+        request.name().trim(),
+        "price",
+        request.price(),
+        "version",
+        1L,
+        "onHand",
+        request.onHand(),
+        "reserved",
+        0,
+        "available",
+        request.onHand());
+  }
+
+  @Override
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> updateSku(
+      long userId, long storeId, long skuId, MerchantRequests.UpdateSku request) {
+    requireOwnedStore(userId, storeId);
+    var sku = db.lockSku(skuId);
+    if (sku == null || n(sku, "store_id") != storeId)
+      throw new ApiException(404, "SKU_NOT_FOUND", "本店不存在该规格");
+    db.updateSku(skuId, request.name().trim(), request.price());
+    db.insertMerchantAudit(
+        userId,
+        storeId,
+        "UPDATE_SKU",
+        "SKU",
+        String.valueOf(skuId),
+        String.format(
+            "更新规格「%s / %s」：价格 %s → %s",
+            s(sku, "product_name"),
+            request.name().trim(),
+            formatFen(n(sku, "price")),
+            formatFen(request.price())));
+    evictAfterCommit(storeId);
+    var refreshed = db.lockSku(skuId);
+    return map(
+        "id",
+        skuId,
+        "productId",
+        n(refreshed, "product_id"),
+        "name",
+        s(refreshed, "sku_name"),
+        "price",
+        n(refreshed, "price"),
+        "version",
+        n(refreshed, "version"),
+        "onHand",
+        n(refreshed, "on_hand"),
+        "reserved",
+        n(refreshed, "reserved"),
+        "available",
+        n(refreshed, "available"));
+  }
+
+  @Override
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> adjustInventory(
+      long userId, long storeId, long skuId, MerchantRequests.AdjustInventory request) {
+    requireOwnedStore(userId, storeId);
+    var sku = db.lockSku(skuId);
+    if (sku == null || n(sku, "store_id") != storeId)
+      throw new ApiException(404, "SKU_NOT_FOUND", "本店不存在该规格");
+    long reserved = n(sku, "reserved");
+    long beforeOnHand = n(sku, "on_hand");
+    require(
+        db.setInventoryOnHand(skuId, request.onHand()) == 1,
+        "INVENTORY_BELOW_RESERVED",
+        "总库存不能低于当前已预占数量（" + reserved + " 份）");
+    db.insertMerchantAudit(
+        userId,
+        storeId,
+        "ADJUST_INVENTORY",
+        "SKU",
+        String.valueOf(skuId),
+        String.format(
+            "调整「%s / %s」总库存：%d → %d（已预占 %d）",
+            s(sku, "product_name"), s(sku, "sku_name"), beforeOnHand, request.onHand(), reserved));
+    evictAfterCommit(storeId);
+    var refreshed = db.lockSku(skuId);
+    return map(
+        "skuId",
+        skuId,
+        "onHand",
+        n(refreshed, "on_hand"),
+        "reserved",
+        n(refreshed, "reserved"),
+        "available",
+        n(refreshed, "available"));
+  }
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public List<Map<String, Object>> orders(long userId, long storeId, String status) {
+    requireOwnedStore(userId, storeId);
+    String filter = status == null || status.isBlank() ? "ALL" : status.toUpperCase(Locale.ROOT);
+    return db.storeOrders(storeId).stream()
+        .filter(
+            row -> {
+              String pay = s(row, "payment_state");
+              String ful = s(row, "fulfillment_state");
+              return switch (filter) {
+                case "PENDING_ACCEPT" -> "PAID".equals(pay) && "NOT_STARTED".equals(ful);
+                case "ACTIVE" ->
+                    "PAID".equals(pay)
+                        && ("ACCEPTED".equals(ful)
+                            || "PREPARING".equals(ful)
+                            || "DELIVERING".equals(ful));
+                case "COMPLETED" ->
+                    "COMPLETED".equals(ful) || "CLOSED".equals(pay) || "REFUNDED".equals(pay);
+                default -> true;
+              };
+            })
+        .map(orders::view)
+        .toList();
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> acceptOrder(long userId, long storeId, String orderId) {
+    return advanceMerchantOrder(userId, storeId, orderId, "ACCEPT");
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> prepareOrder(long userId, long storeId, String orderId) {
+    return advanceMerchantOrder(userId, storeId, orderId, "PREPARE");
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> dispatchOrder(long userId, long storeId, String orderId) {
+    return advanceMerchantOrder(userId, storeId, orderId, "DISPATCH");
+  }
+
+  private Map<String, Object> advanceMerchantOrder(
+      long userId, long storeId, String orderId, String action) {
+    requireOwnedStore(userId, storeId);
+    var order = db.lockOrder(orderId);
+    if (order == null || n(order, "store_id") != storeId)
+      throw new ApiException(404, "ORDER_NOT_FOUND", "本店不存在该订单");
+    String mode = db.storeFulfillmentMode(storeId);
+    require(
+        "MERCHANT".equals(mode),
+        "SIMULATED_FULFILLMENT_ACTIVE",
+        "当前店铺处于模拟履约模式，请先切换为“商家接单”后再手动处理订单");
+    switch (action) {
+      case "ACCEPT" -> fulfillment.merchantAccept(orderId);
+      case "PREPARE" -> fulfillment.merchantPrepare(orderId);
+      case "DISPATCH" -> fulfillment.merchantDispatch(orderId);
+      default -> throw new ApiException(400, "INVALID_ACTION", "不支持的订单操作");
+    }
+    String label =
+        switch (action) {
+          case "ACCEPT" -> "接单";
+          case "PREPARE" -> "开始备餐";
+          default -> "出餐并交由模拟骑手配送";
+        };
+    db.insertMerchantAudit(
+        userId,
+        storeId,
+        "ORDER_" + action,
+        "ORDER",
+        orderId,
+        "订单 " + orderId.substring(0, Math.min(8, orderId.length())) + "：" + label);
+    return orders.view(db.orderById(orderId));
+  }
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public List<Map<String, Object>> auditLogs(long userId, long storeId) {
+    requireOwnedStore(userId, storeId);
+    return db.merchantAuditLogs(storeId).stream()
+        .map(
+            row ->
+                map(
+                    "id",
+                    n(row, "id"),
+                    "username",
+                    s(row, "username"),
+                    "displayName",
+                    s(row, "display_name"),
+                    "action",
+                    s(row, "action"),
+                    "targetType",
+                    s(row, "target_type"),
+                    "targetId",
+                    s(row, "target_id"),
+                    "summary",
+                    s(row, "summary"),
+                    "createdAt",
+                    iso(row, "created_at")))
+        .toList();
+  }
+
+  private void requireOwnedStore(long userId, long storeId) {
+    if (db.ownsStore(userId, storeId) <= 0)
+      throw new ApiException(403, "STORE_FORBIDDEN", "当前商家账号无权操作该店铺");
+  }
+
+  private static String normalizeTags(String raw) {
+    if (raw == null || raw.isBlank()) return "";
+    return Arrays.stream(raw.replace('，', ',').split(","))
+        .map(String::trim)
+        .filter(s -> !s.isEmpty())
+        .distinct()
+        .collect(Collectors.joining(","));
+  }
+
+  private static List<String> parseTags(String raw) {
+    if (raw == null || raw.isBlank()) return List.of();
+    return Arrays.stream(raw.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+  }
+
+  private record DeclaredIngredients(boolean known, List<String> items, String jsonValue) {}
+
+  private DeclaredIngredients normalizeDeclaredIngredients(
+      Boolean knownFlag, List<String> rawIngredients) {
+    List<String> cleaned =
+        rawIngredients == null
+            ? List.of()
+            : rawIngredients.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
+    if (Boolean.FALSE.equals(knownFlag)) {
+      return new DeclaredIngredients(false, List.of(), null);
+    }
+    if (Boolean.TRUE.equals(knownFlag) && cleaned.isEmpty()) {
+      throw new ApiException(400, "INVALID_INGREDIENTS", "已声明配料时请至少填写一项食材");
+    }
+    boolean known = !cleaned.isEmpty();
+    return new DeclaredIngredients(known, cleaned, known ? json.write(cleaned) : null);
+  }
+
+  private List<String> parseIngredients(Object raw) {
+    if (raw == null) return List.of();
+    if (raw instanceof List<?> list) {
+      return list.stream().map(Object::toString).map(String::trim).filter(s -> !s.isEmpty()).toList();
+    }
+    String text = raw.toString().trim();
+    if (text.isEmpty()) return List.of();
+    @SuppressWarnings("unchecked")
+    var parsed = (List<Object>) json.read("{\"items\":" + text + "}").get("items");
+    if (parsed == null) return List.of();
+    return parsed.stream().map(Object::toString).map(String::trim).filter(s -> !s.isEmpty()).toList();
+  }
+
+  private static Integer parseSpiceLevel(Object raw) {
+    if (raw == null) return null;
+    if (raw instanceof Number num) return num.intValue();
+    String text = raw.toString().trim();
+    return text.isEmpty() ? null : Integer.parseInt(text);
+  }
+
+  private static String formatDietarySuffix(
+      Integer spiceLevel, boolean known, List<String> ingredients) {
+    String spiceText =
+        spiceLevel == null
+            ? "辣度未声明"
+            : switch (spiceLevel) {
+              case 0 -> "不辣";
+              case 1 -> "微辣";
+              case 2 -> "中辣";
+              case 3 -> "重辣";
+              default -> "辣度" + spiceLevel;
+            };
+    String ingText = known ? "配料=" + String.join("、", ingredients) : "配料未声明";
+    return "，" + spiceText + "，" + ingText;
+  }
+
+  private static String formatFen(long fen) {
+    return fen % 100 == 0
+        ? "¥" + (fen / 100)
+        : String.format(Locale.ROOT, "¥%.2f", fen / 100.0);
+  }
+
+  private void evictAfterCommit(long storeId) {
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              catalog.evictMenu(storeId);
+            }
+          });
+    } else {
+      catalog.evictMenu(storeId);
+    }
+  }
+}

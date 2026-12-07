@@ -297,6 +297,12 @@ public class AgentCardService {
   }
 
   private void supersede(Map<String, Object> run) {
+    invalidateUnpaid(run);
+    var current = store.constraints(s(run, "conversation_id"));
+    store.event(s(run, "conversation_id"), s(run, "id"), "constraints.updated", current);
+  }
+
+  void invalidateUnpaid(Map<String, Object> run) {
     String conversation = s(run, "conversation_id");
     var outdated =
         store
@@ -316,8 +322,6 @@ public class AgentCardService {
           s(run, "id"),
           "card.upsert",
           map("card", view(n(run, "user_id"), s(card, "id"))));
-    var current = store.constraints(conversation);
-    store.event(conversation, s(run, "id"), "constraints.updated", current);
   }
 
   /** Bounded historical references for follow-up requests, without recipient or street details. */

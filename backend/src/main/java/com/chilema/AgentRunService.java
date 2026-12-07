@@ -137,6 +137,10 @@ public class AgentRunService {
                 map("role", "user", "text", message.text(), "addressId", message.addressId())),
             message.requestKey());
     store.event(conversation, run, "run.state", map("runId", run, "state", "QUEUED"));
+    // A new turn may change selection requirements before the model writes structured constraints.
+    // Serialize invalidation with checkout under the user lock, rather than leave an old quote
+    // payable.
+    cards.invalidateUnpaid(store.run(run));
     return view(store.run(run));
   }
 

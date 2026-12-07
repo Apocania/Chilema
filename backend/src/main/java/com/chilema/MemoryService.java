@@ -70,7 +70,7 @@ public class MemoryService {
     store.update(
         "DELETE m FROM memory_items m LEFT JOIN profile_features f ON f.id=m.source_id AND"
             + " f.user_id=m.user_id WHERE m.user_id=? AND m.source_type='FEATURE' AND (f.id IS NULL"
-            + " OR f.active=FALSE)",
+            + " OR f.active=FALSE OR (f.source_type='INFERRED' AND f.evidence_count<2))",
         user);
     if (!Objects.equals(behavior.origin(user), s(state, "data_origin"))) return;
     var orders =
@@ -186,6 +186,7 @@ public class MemoryService {
             s(memory, "source_id"),
             user);
     return feature != null
+        && (!"INFERRED".equals(s(feature, "source_type")) || n(feature, "evidence_count") >= 2)
         && !store.suppressed(
             user,
             "FEATURE",

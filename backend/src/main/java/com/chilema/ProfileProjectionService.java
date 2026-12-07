@@ -46,13 +46,15 @@ public class ProfileProjectionService {
   public void project(long user) {
     var state = store.state(user, true);
     LocalDateTime now = db.now();
+    long boundary = store.boundary(user);
     var events =
         store.list(
             "SELECT * FROM behavior_events WHERE user_id=? AND"
-                + " occurred_at>=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 90 DAY) AND event_seq>? ORDER"
-                + " BY event_seq",
+                + " occurred_at>=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 90 DAY) AND event_seq>? AND"
+                + " event_seq<=? ORDER BY event_seq",
             user,
-            n(state, "learning_after_seq"));
+            n(state, "learning_after_seq"),
+            boundary);
     Map<String, Feature> features = new LinkedHashMap<>();
     for (var event : events) {
       long seq = n(event, "event_seq");
@@ -152,7 +154,7 @@ public class ProfileProjectionService {
         "UPDATE user_profile_state SET"
             + " projection_revision=projection_revision+1,projected_event_seq=?,projected_at=UTC_TIMESTAMP(6)"
             + " WHERE user_id=?",
-        store.boundary(user),
+        boundary,
         user);
     memories.synchronize(user);
   }

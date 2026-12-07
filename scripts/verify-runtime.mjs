@@ -215,9 +215,10 @@ try {
   );
   const renewal = await place(stale, { status: 409 });
   assert.equal(renewal.code, "QUOTE_EXPIRED");
-  assert.equal(renewal.details.requiresConfirmation, true);
-  assert.notEqual(renewal.details.quote.quoteId, stale.quoteId);
-  const expiring = await place(renewal.details.quote);
+  // Expiry rejects the old request; obtaining a new quote is a separate user action.
+  const renewed = await quote();
+  assert.notEqual(renewed.quoteId, stale.quoteId);
+  const expiring = await place(renewed);
   sql(
     `UPDATE orders SET expires_at=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 1 SECOND) WHERE id='${expiring.id}' AND user_id=${userId};`,
   );
@@ -318,10 +319,11 @@ try {
     });
     compose("start", "rabbitmq");
     mqStopped = false;
+    // An event has one receipt per subscriber; profile projection has its own receipt.
     await until(
       () =>
         sql(
-          `SELECT COUNT(*) FROM outbox_events e JOIN consumer_receipts r ON e.id=r.event_id WHERE e.aggregate_id='${pending.id}' AND e.event_type='order.paid' AND e.status='SENT'`,
+          `SELECT COUNT(*) FROM outbox_events e JOIN consumer_receipts r ON e.id=r.event_id WHERE e.aggregate_id='${pending.id}' AND e.event_type='order.paid' AND e.status='SENT' AND r.consumer_name='simulated-fulfillment'`,
         ) === "1",
       90000,
     );

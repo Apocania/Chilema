@@ -73,6 +73,12 @@ services:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
     ports: ["127.0.0.1:8080:8080"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      retries: 24
     restart: unless-stopped
   agent:
     build:
@@ -83,12 +89,31 @@ services:
       AGENT_API_URL: http://api:8080
       AGENT_WORKER_TOKEN: ${AGENT_WORKER_TOKEN:-}
       AGENT_ADMIN_TOKEN: ${AGENT_ADMIN_TOKEN:-}
-    depends_on: [api]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18100/health', timeout=2).read()",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     restart: unless-stopped
   web:
     build: ./frontend
-    depends_on: [api]
+    depends_on:
+      api: { condition: service_healthy }
     ports: ["127.0.0.1:3000:80"]
+    healthcheck:
+      test:
+        ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1/api/v1/meta"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     restart: unless-stopped
 volumes:
   mysql-data:

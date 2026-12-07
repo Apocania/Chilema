@@ -21,6 +21,87 @@ const broken = () => new Response('{"id":', { status: 200 });
 const missing = () => json({ code: "OPERATION_UNKNOWN" }, 404);
 const input = { quoteId: "quote-one", cartVersion: 4 };
 
+test("switching accounts preserves the original user's uncertain payment without replaying it for the next user", async (t) => {
+  const c = await client(t, [
+    csrf(),
+    broken(),
+    missing(),
+    json({ id: "original-order", paymentState: "PAID" }),
+  ]);
+  await assert.rejects(
+    c.transaction(7, "PAY_ORDER", "/orders/original/payments", "original"),
+  );
+  const original = c.pendingOperation();
+  c.resetIdentityRequests(8);
+  assert.equal(c.pendingOperation(), null);
+  assert.deepEqual(c.pendingOperation(7), original);
+  await assert.rejects(
+    c.recoverOperation(original),
+    (e) => e.code === "AUTH_CHANGED",
+  );
+  assert.equal(c.calls.length, 3);
+  c.resetIdentityRequests(7);
+  assert.equal(
+    (await c.recoverOperation(c.pendingOperation())).id,
+    "original-order",
+  );
+  assert.equal(c.pendingOperation(), null);
+});
+
+test("a delayed error body from the previous identity cannot become a recovery retry under the next identity", async (t) => {
+  let release;
+  const stream = new ReadableStream({
+    start(controller) {
+      release = () => {
+        controller.enqueue(
+          new TextEncoder().encode('{"code":"OPERATION_UNKNOWN"}'),
+        );
+        controller.close();
+      };
+    },
+  });
+  const c = await client(t, [new Response(stream, { status: 404 })]);
+  c.resetIdentityRequests(7);
+  const pending = c.api("/operations/PAY_ORDER/by-key/old-key");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  c.resetIdentityRequests(8);
+  release();
+  await assert.rejects(pending, (e) => e.code === "AUTH_CHANGED");
+  assert.equal(c.calls.length, 1);
+});
+
+test("registration rotates the cached CSRF token before a newly registered user's first mutation", async (t) => {
+  const c = await client(t, [
+    csrf(),
+    json({ id: 7 }, 201),
+    json({ token: "registered-csrf", headerName: "X-XSRF-TOKEN" }),
+    json({ version: 1 }),
+  ]);
+  await c.api("/auth/registrations", { method: "POST", body: "{}" });
+  await c.api("/cart", { method: "PATCH", body: "{}" });
+  assert.equal(c.calls.at(-1).headers.get("X-XSRF-TOKEN"), "registered-csrf");
+});
+
+test("switching identity during an incomplete successful authentication body prevents recovery as the next user", async (t) => {
+  let interrupt;
+  const body = new ReadableStream({
+    start(controller) {
+      interrupt = () => controller.error(new TypeError("body interrupted"));
+    },
+  });
+  const c = await client(t, [csrf(), new Response(body, { status: 201 })]);
+  c.resetIdentityRequests(7);
+  const pending = c.api("/me/merchant-onboarding", {
+    method: "POST",
+    body: "{}",
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  c.resetIdentityRequests(8);
+  interrupt();
+  await assert.rejects(pending, (e) => e.code === "AUTH_CHANGED");
+  assert.equal(c.calls.length, 2);
+});
+
 test("login refreshes CSRF before subsequent concurrent mutations", async (t) => {
   const { api, calls } = await client(t, [
     csrf(),

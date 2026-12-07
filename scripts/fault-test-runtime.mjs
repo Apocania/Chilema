@@ -534,10 +534,10 @@ export class FaultRuntime {
           "read_relevant_memory",
           { scene: "ALL", query: "", kind: "PREFERENCE" },
         ]);
-    } else if (!get("claim_coupon"))
+    } else if (f.couponTemplateId != null && !get("claim_coupon"))
       calls = [["claim_coupon", { couponId: f.couponTemplateId }]];
     else if (!get("quote_selection")) {
-      const coupon = get("claim_coupon").coupons.find(
+      const coupon = get("claim_coupon")?.coupons.find(
         (c) => c.storeId === f.storeId && c.state === "AVAILABLE",
       );
       calls = [

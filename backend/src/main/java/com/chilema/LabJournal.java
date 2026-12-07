@@ -83,7 +83,9 @@ public class LabJournal extends OncePerRequestFilter {
     try {
       chain.doFilter(req, res);
     } finally {
-      boolean auth = req.getRequestURI().contains("/auth/");
+      boolean auth =
+          req.getRequestURI().contains("/auth/")
+              || req.getRequestURI().equals("/api/v1/me/merchant-onboarding");
       var row =
           map(
               "requestId",

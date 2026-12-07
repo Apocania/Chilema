@@ -10,10 +10,30 @@ export class ApiError extends Error {
   }
 }
 let csrf: Promise<{ token: string; headerName: string }> | undefined;
+let identityVersion = 0;
+let identityRequests = new AbortController();
+let operationOwner: number | undefined;
+export function resetIdentityRequests(userId?: number) {
+  identityVersion++;
+  identityRequests.abort();
+  identityRequests = new AbortController();
+  operationOwner = userId;
+  csrf = undefined;
+}
+function identityChanged(mutation: boolean) {
+  return new ApiError(
+    "AUTH_CHANGED",
+    "登录身份已变化，请在当前账号下继续",
+    0,
+    mutation,
+  );
+}
 export async function api<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  const version = identityVersion;
+  const identitySignal = identityRequests.signal;
   const headers = new Headers(options.headers);
   if (options.body) headers.set("Content-Type", "application/json");
   const method = (options.method ?? "GET").toUpperCase();
@@ -21,7 +41,7 @@ export async function api<T>(
   if (mutation) {
     csrf ??= fetch("/api/v1/auth/csrf", {
       credentials: "same-origin",
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.any([identitySignal, AbortSignal.timeout(20000)]),
     })
       .then(async (r) => {
         if (!r.ok) throw new Error("CSRF initialization failed");
@@ -43,19 +63,27 @@ export async function api<T>(
       const value = await csrf;
       headers.set(value.headerName, value.token);
     } catch {
+      if (version !== identityVersion) throw identityChanged(mutation);
       throw new ApiError("CONNECTION_FAILED", "暂时无法连接服务，请稍后重试");
     }
   }
   let response: Response;
+  if (version !== identityVersion) throw identityChanged(mutation);
   try {
     response = await fetch("/api/v1" + path, {
       ...options,
       method,
       headers,
       credentials: "same-origin",
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.any([
+        identitySignal,
+        AbortSignal.timeout(20000),
+        ...(options.signal ? [options.signal] : []),
+      ]),
     });
-  } catch {
+  } catch (error) {
+    if (version !== identityVersion) throw identityChanged(mutation);
+    if (options.signal?.aborted && !mutation) throw error;
     throw new ApiError(
       "RESULT_UNKNOWN",
       !mutation
@@ -65,6 +93,7 @@ export async function api<T>(
       mutation,
     );
   }
+  if (version !== identityVersion) throw identityChanged(mutation);
   if (!response.ok) {
     let value: {
       code?: string;
@@ -74,7 +103,14 @@ export async function api<T>(
     try {
       value = await response.json();
     } catch {}
+    if (version !== identityVersion) throw identityChanged(mutation);
     if (response.status === 403) csrf = undefined;
+    if (
+      value.code === "UNAUTHENTICATED" &&
+      !path.startsWith("/auth/") &&
+      typeof window !== "undefined"
+    )
+      window.dispatchEvent(new Event("chilema:session-expired"));
     throw new ApiError(
       value.code ?? "SERVER_ERROR",
       value.message ?? "服务暂时不可用，请稍后重试",
@@ -85,12 +121,16 @@ export async function api<T>(
   }
   if (
     mutation &&
-    (path === "/auth/sessions" || path === "/auth/sessions/current")
+    (path.startsWith("/auth/") || path === "/me/merchant-onboarding")
   )
     csrf = undefined;
   try {
-    return await response.json();
-  } catch {
+    const value = await response.json();
+    if (version !== identityVersion) throw identityChanged(mutation);
+    return value;
+  } catch (error) {
+    if (version !== identityVersion) throw identityChanged(mutation);
+    if (error instanceof ApiError) throw error;
     // A 2xx header does not prove the client received the committed business result.
     throw new ApiError(
       "RESULT_UNKNOWN",
@@ -110,7 +150,7 @@ export type PendingOperation = {
   path: string;
   body?: object;
 };
-const recoveryKey = "chilema.pending-operation";
+const recoveryKey = (userId: number) => `chilema.pending-operation:${userId}`;
 function confirmedOrder<T>(result: T): T {
   const row = result as Record<string, unknown> | null;
   if (
@@ -130,9 +170,25 @@ function confirmedOrder<T>(result: T): T {
     );
   return result;
 }
-export function pendingOperation(): PendingOperation | null {
+export function pendingOperation(
+  userId = operationOwner,
+): PendingOperation | null {
   try {
-    return JSON.parse(sessionStorage.getItem(recoveryKey) ?? "null");
+    const legacy = JSON.parse(
+      sessionStorage.getItem("chilema.pending-operation") ?? "null",
+    ) as PendingOperation | null;
+    if (legacy && Number.isSafeInteger(legacy.userId)) {
+      sessionStorage.setItem(
+        recoveryKey(legacy.userId),
+        JSON.stringify(legacy),
+      );
+      sessionStorage.removeItem("chilema.pending-operation");
+    }
+    if (userId === undefined) return null;
+    const value = JSON.parse(
+      sessionStorage.getItem(recoveryKey(userId)) ?? "null",
+    ) as PendingOperation | null;
+    return value?.userId === userId ? value : null;
   } catch {
     return null;
   }
@@ -144,7 +200,10 @@ export async function transaction<T>(
   subject: string,
   body?: object,
 ): Promise<T> {
-  const pending = pendingOperation();
+  if (operationOwner !== undefined && operationOwner !== userId)
+    throw identityChanged(false);
+  operationOwner = userId;
+  const pending = pendingOperation(userId);
   if (
     pending &&
     pending.userId === userId &&
@@ -161,7 +220,7 @@ export async function transaction<T>(
     sessionStorage.setItem(keyName, key);
   }
   sessionStorage.setItem(
-    recoveryKey,
+    recoveryKey(userId),
     JSON.stringify({ userId, operation, key, subject, path, body }),
   );
   try {
@@ -172,31 +231,41 @@ export async function transaction<T>(
         body: body ? JSON.stringify(body) : undefined,
       }),
     );
-    sessionStorage.removeItem(recoveryKey);
+    sessionStorage.removeItem(recoveryKey(userId));
     return result;
   } catch (error) {
+    if (
+      operationOwner !== userId ||
+      (error instanceof ApiError && error.code === "AUTH_CHANGED")
+    )
+      throw error;
     if (error instanceof ApiError && error.uncertain) {
       try {
         const result = confirmedOrder(
           await api<T>(`/operations/${operation}/by-key/${key}`),
         );
-        sessionStorage.removeItem(recoveryKey);
+        sessionStorage.removeItem(recoveryKey(userId));
         return result;
       } catch {}
-    } else sessionStorage.removeItem(recoveryKey);
+    } else sessionStorage.removeItem(recoveryKey(userId));
     throw error;
   }
 }
 export async function recoverOperation<T>(operation: PendingOperation) {
+  if (operationOwner !== undefined && operationOwner !== operation.userId)
+    throw identityChanged(false);
   try {
     const result = confirmedOrder(
       await api<T>(
         `/operations/${operation.operation}/by-key/${operation.key}`,
       ),
     );
-    sessionStorage.removeItem(recoveryKey);
+    sessionStorage.removeItem(recoveryKey(operation.userId));
     return result;
   } catch (error) {
+    if (error instanceof ApiError && error.code === "AUTH_CHANGED") throw error;
+    if (operationOwner !== undefined && operationOwner !== operation.userId)
+      throw identityChanged(false);
     if (error instanceof ApiError && error.status === 404 && operation.path) {
       // Reuse the exact original request and key after querying; an in-flight commit remains idempotent.
       try {
@@ -207,11 +276,11 @@ export async function recoverOperation<T>(operation: PendingOperation) {
             body: operation.body ? JSON.stringify(operation.body) : undefined,
           }),
         );
-        sessionStorage.removeItem(recoveryKey);
+        sessionStorage.removeItem(recoveryKey(operation.userId));
         return result;
       } catch (retryError) {
         if (retryError instanceof ApiError && !retryError.uncertain)
-          sessionStorage.removeItem(recoveryKey);
+          sessionStorage.removeItem(recoveryKey(operation.userId));
         throw retryError;
       }
     }

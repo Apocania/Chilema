@@ -74,6 +74,163 @@ class BusinessIntegrationTest {
   @Autowired SkillRegistry skills;
   @Autowired PreferenceProposalService preferenceProposals;
   @Autowired AgentContextService agentContext;
+  @Autowired AccountService accounts;
+  @Autowired MerchantOnboardingService accountOnboarding;
+  @Autowired SessionService userSessions;
+  @Autowired MerchantService merchantCatalog;
+
+  private AuthRequests.Registration registration(boolean merchant) {
+    return new AuthRequests.Registration(
+        "auth_" + id().replace("-", "").substring(0, 16),
+        "注册验收用户",
+        "registration-test-password",
+        merchant ? new AuthRequests.Store("注册验收店", "轻食", "注册与开店验证") : null);
+  }
+
+  @Test
+  void concurrentRegistrationCreatesOneCompleteAccountAndOneOpeningCredit() throws Exception {
+    var input = registration(false);
+    String encoded = accounts.encode(input.password());
+    var gate = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var attempts =
+          java.util.stream.IntStream.range(0, 2)
+              .mapToObj(
+                  i ->
+                      pool.submit(
+                          () -> {
+                            gate.await();
+                            try {
+                              return accounts.register(input, encoded);
+                            } catch (org.springframework.dao.DuplicateKeyException expected) {
+                              return 0L;
+                            }
+                          }))
+              .toList();
+      gate.countDown();
+      int successes = 0;
+      for (var attempt : attempts) if (attempt.get(15, TimeUnit.SECONDS) > 0) successes++;
+      assertEquals(1, successes);
+    }
+    long user = n(db.userByName(input.username()), "id");
+    assertEquals(50000, db.balance(user));
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM wallet_ledger WHERE user_id=? AND business_type='OPENING'",
+            Integer.class,
+            user));
+    assertEquals(
+        1, jdbc.queryForObject("SELECT COUNT(*) FROM carts WHERE user_id=?", Integer.class, user));
+    assertEquals(1, db.addresses(user).size());
+    assertTrue(encoder.matches(input.password(), s(db.account(user), "password_hash")));
+  }
+
+  @Test
+  void registrationWalletFailureRollsBackTheAccountAndAllowsTheSameNameAgain() {
+    var input = registration(false);
+    String encoded = accounts.encode(input.password());
+    jdbc.execute(
+        "CREATE TRIGGER auth_wallet_rollback BEFORE INSERT ON wallet_accounts FOR EACH ROW BEGIN IF"
+            + " EXISTS(SELECT 1 FROM users WHERE id=NEW.user_id AND username='"
+            + input.username()
+            + "') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='account initialization fault'; END"
+            + " IF; END");
+    try {
+      assertThrows(
+          org.springframework.dao.DataAccessException.class,
+          () -> accounts.register(input, encoded));
+      assertNull(db.userByName(input.username()));
+    } finally {
+      jdbc.execute("DROP TRIGGER auth_wallet_rollback");
+    }
+    long user = accounts.register(input, encoded);
+    assertEquals(50000, db.balance(user));
+  }
+
+  @Test
+  void concurrentOnboardingKeepsTheSameAccountAndRevokesPreviousCredentialsOnce() throws Exception {
+    var input = registration(false);
+    long user = accounts.register(input, accounts.encode(input.password()));
+    var previous = userSessions.issue(user, null, false);
+    var request =
+        new AuthRequests.Onboarding(
+            input.password(), new AuthRequests.Store("用户开通店", "家常菜", "保留用户数据"));
+    var gate = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var calls =
+          java.util.stream.IntStream.range(0, 2)
+              .mapToObj(
+                  i ->
+                      pool.submit(
+                          () -> {
+                            gate.await();
+                            return accountOnboarding.open(user, request);
+                          }))
+              .toList();
+      gate.countDown();
+      int created = 0;
+      for (var call : calls) if (call.get(15, TimeUnit.SECONDS).created()) created++;
+      assertEquals(1, created);
+      assertEquals(List.of(db.merchantStoreIds(user).getFirst()), db.merchantStoreIds(user));
+      assertEquals("MERCHANT", s(db.user(user), "role"));
+      assertNull(db.sessionUser(hash(previous.token())));
+      var current = userSessions.issue(user, null, false);
+      assertFalse(accountOnboarding.open(user, request).created());
+      assertNotNull(db.sessionUser(hash(current.token())));
+      assertEquals(50000, db.balance(user));
+      assertEquals(
+          1,
+          jdbc.queryForObject(
+              "SELECT COUNT(*) FROM wallet_ledger WHERE user_id=? AND business_type='OPENING'",
+              Integer.class,
+              user));
+    } finally {
+      cleanupRegisteredStores(user);
+    }
+  }
+
+  @Test
+  void registeredMerchantStartsClosedAndCanOpenAfterAddingActualStock() {
+    var input = registration(true);
+    long user = accounts.register(input, accounts.encode(input.password()));
+    long store = db.merchantStoreIds(user).getFirst();
+    var settings =
+        new MerchantRequests.UpdateStore(
+            "注册验收店", "轻食", "注册与开店验证", true, 300, 200, 0, 0, 0, 25, "MERCHANT");
+    try {
+      assertFalse(bool(db.store(store), "is_open"));
+      assertEquals("MERCHANT", s(db.store(store), "fulfillment_mode"));
+      assertEquals(
+          "STORE_NOT_READY",
+          assertThrows(ApiException.class, () -> merchantCatalog.updateStore(user, store, settings))
+              .code);
+      merchantCatalog.createProduct(
+          user,
+          store,
+          new MerchantRequests.CreateProduct(
+              "开店验证饭", "测试用餐品", "轻食", "不辣", "rice", true, "标准份", 2200, 5, 0, true, List.of("大米")));
+      merchantCatalog.updateStore(user, store, settings);
+      assertTrue(bool(db.store(store), "is_open"));
+    } finally {
+      cleanupRegisteredStores(user);
+    }
+  }
+
+  private void cleanupRegisteredStores(long user) {
+    for (long store : db.merchantStoreIds(user)) {
+      jdbc.update(
+          "DELETE i FROM inventory i JOIN skus s ON i.sku_id=s.id JOIN products p ON"
+              + " s.product_id=p.id WHERE p.store_id=?",
+          store);
+      jdbc.update(
+          "DELETE s FROM skus s JOIN products p ON s.product_id=p.id WHERE p.store_id=?", store);
+      jdbc.update("DELETE FROM products WHERE store_id=?", store);
+      jdbc.update("DELETE FROM merchant_audit_logs WHERE store_id=?", store);
+      jdbc.update("DELETE FROM merchant_stores WHERE store_id=?", store);
+      jdbc.update("DELETE FROM stores WHERE id=?", store);
+    }
+  }
 
   @Test
   void profileProjectionLockDoesNotBlockALiveTaskHeartbeat() {

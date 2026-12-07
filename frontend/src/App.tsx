@@ -57,6 +57,10 @@ import { FoodArt } from "./FoodArt";
 import ChatPanel from "./ChatPanel";
 import { Fees } from "./CheckoutFees";
 import ProfilePanel from "./ProfilePanel";
+import Dialog from "./Dialog";
+import AuthDialog from "./AuthDialog";
+import MerchantOnboarding from "./MerchantOnboarding";
+import { AuthProvider, type AuthState } from "./auth";
 
 const MerchantPanel = lazy(() => import("./MerchantPanel"));
 
@@ -73,73 +77,6 @@ const statusText: Record<string, string> = {
   COMPLETED: "已送达",
   CANCELLED: "已取消",
 };
-function Dialog({
-  title,
-  children,
-  onClose,
-  wide = false,
-}: {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-  wide?: boolean;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const scroll = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    ref.current?.querySelector<HTMLElement>("button,input,select")?.focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "Tab") {
-        const elements = ref.current?.querySelectorAll<HTMLElement>(
-          "button:not(:disabled),input,select,textarea,a[href]",
-        );
-        if (!elements?.length) return;
-        const first = elements[0],
-          last = elements[elements.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("keydown", key);
-      document.body.style.overflow = scroll;
-      previous?.focus();
-    };
-  }, [onClose]);
-  return (
-    <div
-      className="overlay"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`dialog ${wide ? "wide" : ""}`}
-      >
-        <header>
-          <h2>{title}</h2>
-          <button className="icon-button" onClick={onClose} aria-label="关闭">
-            <X size={20} />
-          </button>
-        </header>
-        {children}
-      </div>
-    </div>
-  );
-}
 function Empty({
   icon,
   children,
@@ -252,10 +189,19 @@ function FoodCard({
 }
 
 export default function App() {
+  return (
+    <AuthProvider>
+      {(auth) => <Application key={auth.epoch} auth={auth} />}
+    </AuthProvider>
+  );
+}
+
+function Application({ auth }: { auth: AuthState }) {
+  const user = auth.user;
   const qc = useQueryClient();
   const [page, setPage] = useState<
     "home" | "orders" | "wallet" | "chat" | "profile" | "merchant"
-  >("home");
+  >(user?.role === "MERCHANT" ? "merchant" : "home");
   const [storeId, setStoreId] = useState<number | null>(() => {
     const id = Number(new URLSearchParams(location.search).get("labStore"));
     return import.meta.env.VITE_LAB === "true" &&
@@ -268,10 +214,10 @@ export default function App() {
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [login, setLogin] = useState(false);
-  const [username, setUsername] = useState("demo");
-  const [password, setPassword] = useState("chilema123");
+  const [onboarding, setOnboarding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(auth.notice);
+  useEffect(() => setNotice(auth.notice), [auth.notice]);
   const [product, setProduct] = useState<Product | null>(null);
   const [skuId, setSkuId] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -285,15 +231,10 @@ export default function App() {
   const [quoteError, setQuoteError] = useState("");
   const [quoteRevision, setQuoteRevision] = useState(0);
   const [orderId, setOrderId] = useState<string | null>(null);
-  const [recovery, setRecovery] = useState(pendingOperation);
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: () => api<User>("/auth/session"),
-  });
-  const user = me.data;
+  const [recovery, setRecovery] = useState(() => pendingOperation(user?.id));
   const stores = useQuery({
     queryKey: ["stores"],
-    queryFn: () => api<Store[]>("/stores"),
+    queryFn: ({ signal }) => api<Store[]>("/stores", { signal }),
   });
   const menu = useQuery({
     queryKey: ["menu", storeId, search],
@@ -308,33 +249,33 @@ export default function App() {
   });
   const cartQuery = useQuery({
     queryKey: ["cart", user?.id],
-    queryFn: () => api<Cart>("/cart"),
+    queryFn: ({ signal }) => api<Cart>("/cart", { signal }),
     enabled: !!user,
   });
   const cart = cartQuery.data ?? emptyCart;
   const addresses = useQuery({
     queryKey: ["addresses", user?.id],
-    queryFn: () => api<Address[]>("/addresses"),
+    queryFn: ({ signal }) => api<Address[]>("/addresses", { signal }),
     enabled: !!user,
   });
   const coupons = useQuery({
     queryKey: ["coupons", user?.id],
-    queryFn: () => api<Coupon[]>("/coupons"),
+    queryFn: ({ signal }) => api<Coupon[]>("/coupons", { signal }),
     enabled: !!user,
   });
   const wallet = useQuery({
     queryKey: ["wallet", user?.id],
-    queryFn: () => api<{ balance: number }>("/wallet"),
+    queryFn: ({ signal }) => api<{ balance: number }>("/wallet", { signal }),
     enabled: !!user,
   });
   const ledger = useQuery({
     queryKey: ["ledger", user?.id],
-    queryFn: () => api<Ledger[]>("/wallet/ledger"),
+    queryFn: ({ signal }) => api<Ledger[]>("/wallet/ledger", { signal }),
     enabled: !!user && page === "wallet",
   });
   const orderList = useQuery({
     queryKey: ["orders", user?.id],
-    queryFn: () => api<Order[]>("/orders"),
+    queryFn: ({ signal }) => api<Order[]>("/orders", { signal }),
     enabled: !!user && page === "orders",
     refetchInterval: 5000,
   });
@@ -376,7 +317,7 @@ export default function App() {
         "menu",
       ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
     );
-    setRecovery(pendingOperation());
+    setRecovery(pendingOperation(user?.id));
   };
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -385,7 +326,7 @@ export default function App() {
       await action();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "操作未完成，请重试");
-      setRecovery(pendingOperation());
+      setRecovery(pendingOperation(user?.id));
       if (e instanceof ApiError) {
         if (e.status === 401) setLogin(true);
         if (e.code === "CART_CHANGED")
@@ -693,19 +634,19 @@ export default function App() {
             <div className="user-menu">
               <span className="avatar">{user.displayName.slice(-1)}</span>
               <span>{user.displayName}</span>
+              {user.role !== "MERCHANT" && (
+                <button
+                  className="onboarding-button"
+                  onClick={() => setOnboarding(true)}
+                >
+                  我要开店
+                </button>
+              )}
               <button
                 className="icon-button"
                 title="退出登录"
                 aria-label="退出登录"
-                onClick={() =>
-                  void run(async () => {
-                    await api("/auth/sessions/current", { method: "DELETE" });
-                    qc.clear();
-                    setPage("home");
-                    setStoreId(null);
-                    setNotice("已退出登录");
-                  })
-                }
+                onClick={() => void auth.logout()}
               >
                 <LogOut size={16} />
               </button>
@@ -1207,85 +1148,17 @@ export default function App() {
         </div>
       )}
       {login && (
-        <Dialog title="欢迎来，好好吃饭。" onClose={closeLogin}>
-          <p className="muted login-intro">登录演示账号，开始今天的一餐。</p>
-          <form
-            className="login-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(async () => {
-                const value = await api<User>("/auth/sessions", {
-                  method: "POST",
-                  body: JSON.stringify({ username, password }),
-                });
-                qc.setQueryData(["me"], value);
-                setLogin(false);
-                if (value.role === "MERCHANT") {
-                  setPage("merchant");
-                  setStoreId(null);
-                }
-                await qc.invalidateQueries();
-              });
-            }}
-          >
-            <label>
-              账号
-              <input
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                maxLength={64}
-              />
-            </label>
-            <label>
-              密码
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                maxLength={100}
-              />
-            </label>
-            <button className="primary full" disabled={busy}>
-              {busy ? (
-                <LoaderCircle className="spin" size={18} />
-              ) : (
-                <>
-                  开始点餐 <ArrowRight size={17} />
-                </>
-              )}
-            </button>
-          </form>
-          <p className="demo-account">
-            演示账号 demo / demo2
-            <br />
-            默认密码 chilema123 · 每个账号独立拥有模拟钱包
-          </p>
-          <div className="demo-merchant-quick">
-            <span>商家演示：</span>
-            <button
-              type="button"
-              onClick={() => {
-                setUsername("merchant1");
-                setPassword("chilema123");
-              }}
-            >
-              merchant1（一碗好饭）
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setUsername("merchant2");
-                setPassword("chilema123");
-              }}
-            >
-              merchant2（青禾轻食）
-            </button>
-          </div>
-        </Dialog>
+        <AuthDialog
+          onClose={closeLogin}
+          onComplete={auth.complete}
+          pending={auth.pending}
+        />
+      )}
+      {onboarding && user && (
+        <MerchantOnboarding
+          onClose={() => setOnboarding(false)}
+          onComplete={auth.complete}
+        />
       )}
       {product && (
         <Dialog title="选一份喜欢的" onClose={closeProduct}>

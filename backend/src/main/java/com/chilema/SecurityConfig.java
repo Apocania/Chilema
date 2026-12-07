@@ -79,8 +79,13 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/merchant/**")
                     .hasRole("MERCHANT")
                     .requestMatchers(
+                        org.springframework.http.HttpMethod.DELETE, "/api/v1/auth/sessions/current")
+                    .permitAll()
+                    .requestMatchers(
                         "/api/v1/auth/csrf",
                         "/api/v1/auth/sessions",
+                        "/api/v1/auth/registrations",
+                        "/api/v1/auth/merchant-registrations",
                         "/actuator/health",
                         "/api/docs/**",
                         "/api/docs",
@@ -157,11 +162,7 @@ public class SecurityConfig {
                         .setAuthentication(
                             new UsernamePasswordAuthenticationToken(
                                 new User(
-                                    userId,
-                                    s(u, "username"),
-                                    s(u, "display_name"),
-                                    role,
-                                    storeIds),
+                                    userId, s(u, "username"), s(u, "display_name"), role, storeIds),
                                 null,
                                 authorities));
                   }

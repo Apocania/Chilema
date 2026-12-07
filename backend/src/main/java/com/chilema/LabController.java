@@ -148,10 +148,11 @@ public class LabController {
     List<Map<String, Object>> actors = new ArrayList<>();
     for (int i = 0; i < participants; i++)
       actors.add(actor("lab-" + run.substring(0, 12) + "-" + i, s(input, "password"), balance));
+    db.lockSeed();
     long user = n(actors.getFirst(), "id"),
-        store = 1000000 + user,
-        product = store * 10,
-        sku = product * 10;
+        store = db.nextStoreId(),
+        product = db.nextProductId(),
+        sku = db.nextSkuId();
     jdbc.update(
         "INSERT INTO"
             + " stores(id,name,category,description,image,is_open,delivery_fee,packaging_fee,min_spend,discount_threshold,discount_amount,eta_minutes)"

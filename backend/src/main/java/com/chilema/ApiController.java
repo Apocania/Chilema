@@ -2,17 +2,11 @@ package com.chilema;
 
 import static com.chilema.Data.*;
 
-import jakarta.servlet.http.*;
 import jakarta.validation.Valid;
-import java.security.SecureRandom;
 import java.time.*;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.web.csrf.CsrfToken;
-import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,40 +14,25 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class ApiController {
   private final Db db;
-  private final PasswordEncoder encoder;
   private final ShopService shop;
   private final CatalogService catalog;
   private final OrderService orders;
   private final Json json;
-  private final boolean secure;
-  private final RequestLimiter limiter;
-  private final CsrfTokenRepository csrf;
-  private final String sessionCookie;
   private final BehaviorEventService behavior;
 
   public ApiController(
       Db db,
-      PasswordEncoder encoder,
       ShopService shop,
       CatalogService catalog,
       OrderService orders,
       Json json,
-      RequestLimiter limiter,
-      CsrfTokenRepository csrf,
-      BehaviorEventService behavior,
-      @Value("${chilema.session-cookie}") String sessionCookie,
-      @Value("${chilema.secure-cookie}") boolean secure) {
+      BehaviorEventService behavior) {
     this.db = db;
-    this.encoder = encoder;
     this.shop = shop;
     this.catalog = catalog;
     this.orders = orders;
     this.json = json;
-    this.secure = secure;
-    this.limiter = limiter;
-    this.csrf = csrf;
     this.behavior = behavior;
-    this.sessionCookie = sessionCookie;
   }
 
   @GetMapping("/meta")
@@ -71,74 +50,6 @@ public class ApiController {
         "CNY",
         "moneyUnit",
         "fen");
-  }
-
-  @GetMapping("/auth/csrf")
-  Object csrf(CsrfToken token) {
-    return map("token", token.getToken(), "headerName", token.getHeaderName());
-  }
-
-  @PostMapping("/auth/sessions")
-  @Transactional
-  Object login(
-      @Valid @RequestBody Requests.Login request,
-      HttpServletRequest servletRequest,
-      HttpServletResponse response) {
-    limiter.login(servletRequest.getRemoteAddr());
-    var row = db.userByName(request.username());
-    if (row == null || !encoder.matches(request.password(), s(row, "password_hash")))
-      throw new ApiException(401, "BAD_CREDENTIALS", "账号或密码不正确");
-    byte[] bytes = new byte[32];
-    new SecureRandom().nextBytes(bytes);
-    String token = HexFormat.of().formatHex(bytes);
-    db.session(hash(token), n(row, "id"));
-    csrf.saveToken(null, servletRequest, response);
-    response.addHeader(
-        HttpHeaders.SET_COOKIE,
-        ResponseCookie.from(sessionCookie, token)
-            .httpOnly(true)
-            .secure(secure)
-            .sameSite("Lax")
-            .path("/")
-            .maxAge(Duration.ofDays(7))
-            .build()
-            .toString());
-    String role = row.get("role") == null ? "CONSUMER" : s(row, "role");
-    List<Long> storeIds = "MERCHANT".equals(role) ? db.merchantStoreIds(n(row, "id")) : List.of();
-    return map(
-        "id",
-        n(row, "id"),
-        "username",
-        s(row, "username"),
-        "displayName",
-        s(row, "display_name"),
-        "role",
-        role,
-        "merchantStoreIds",
-        storeIds);
-  }
-
-  @GetMapping("/auth/session")
-  Object me(@AuthenticationPrincipal SecurityConfig.User user) {
-    return user;
-  }
-
-  @DeleteMapping("/auth/sessions/current")
-  Object logout(HttpServletRequest request, HttpServletResponse response) {
-    String token = SecurityConfig.cookie(request, sessionCookie);
-    if (token != null) db.deleteSession(hash(token));
-    csrf.saveToken(null, request, response);
-    response.addHeader(
-        HttpHeaders.SET_COOKIE,
-        ResponseCookie.from(sessionCookie, "")
-            .httpOnly(true)
-            .secure(secure)
-            .sameSite("Lax")
-            .path("/")
-            .maxAge(0)
-            .build()
-            .toString());
-    return map("ok", true);
   }
 
   @GetMapping("/stores")

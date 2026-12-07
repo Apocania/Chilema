@@ -14,6 +14,37 @@ public interface Db {
   @Select("SELECT id,username,display_name,role FROM users WHERE id=#{id}")
   Map<String, Object> user(long id);
 
+  @Select("SELECT * FROM users WHERE id=#{id}")
+  Map<String, Object> account(long id);
+
+  @Insert(
+      "INSERT INTO users(username,display_name,password_hash,role)"
+          + " VALUES(#{username},#{displayName},#{password},#{role})")
+  @Options(useGeneratedKeys = true, keyProperty = "id")
+  int insertAccount(Map<String, Object> values);
+
+  @Update("UPDATE users SET role='MERCHANT' WHERE id=#{id}")
+  void setMerchantRole(long id);
+
+  @Select("SELECT COALESCE(MAX(id),0)+1 FROM stores")
+  long nextStoreId();
+
+  @Insert(
+      "INSERT INTO"
+          + " stores(id,name,category,description,image,is_open,delivery_fee,packaging_fee,min_spend,discount_threshold,discount_amount,eta_minutes,fulfillment_mode)"
+          + " VALUES(#{id},#{name},#{category},#{description},'rice',FALSE,300,200,0,0,0,25,'MERCHANT')")
+  void insertNewStore(
+      @Param("id") long id,
+      @Param("name") String name,
+      @Param("category") String category,
+      @Param("description") String description);
+
+  @Select(
+      "SELECT COUNT(*) FROM products p JOIN skus s ON s.product_id=p.id JOIN inventory i ON"
+          + " i.sku_id=s.id WHERE p.store_id=#{storeId} AND p.active=TRUE AND s.price>0 AND"
+          + " i.on_hand>i.reserved")
+  int availableStoreSkus(long storeId);
+
   @Select("SELECT id FROM users WHERE id=#{id} FOR UPDATE")
   Long lockUser(long id);
 
@@ -26,8 +57,7 @@ public interface Db {
       @Param("password") String password,
       @Param("role") String role);
 
-  @Insert(
-      "INSERT IGNORE INTO merchant_stores(user_id,store_id) VALUES(#{userId},#{storeId})")
+  @Insert("INSERT IGNORE INTO merchant_stores(user_id,store_id) VALUES(#{userId},#{storeId})")
   void bindMerchantStore(@Param("userId") long userId, @Param("storeId") long storeId);
 
   @Select("SELECT store_id FROM merchant_stores WHERE user_id=#{userId} ORDER BY store_id")
@@ -76,6 +106,9 @@ public interface Db {
 
   @Delete("DELETE FROM sessions WHERE token_hash=#{hash}")
   void deleteSession(String hash);
+
+  @Delete("DELETE FROM sessions WHERE user_id=#{id}")
+  void deleteUserSessions(long id);
 
   @Select("SELECT id,label,recipient,detail FROM addresses WHERE user_id=#{userId} ORDER BY id")
   List<Map<String, Object>> addresses(long userId);
@@ -127,7 +160,9 @@ public interface Db {
           + " WHERE id=#{id} AND store_id=#{storeId}")
   int updateProduct(Map<String, Object> values);
 
-  @Insert("INSERT INTO skus(id,product_id,name,price,version) VALUES(#{id},#{productId},#{name},#{price},1)")
+  @Insert(
+      "INSERT INTO skus(id,product_id,name,price,version)"
+          + " VALUES(#{id},#{productId},#{name},#{price},1)")
   void insertSku(
       @Param("id") long id,
       @Param("productId") long productId,

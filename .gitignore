@@ -49,6 +49,7 @@ Thumbs.db
 /docs/evidence/e2e.txt
 /docs/evidence/final-panel-load.json
 /docs/evidence/load-results.json
+*.doc
 
 # Repository checks and generated dependency inventories.
 /public-dist/

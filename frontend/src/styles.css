@@ -1541,12 +1541,14 @@ b {
 @media (max-width: 600px) {
   .header-inner {
     min-height: 68px;
-    padding: 0 18px;
-    gap: 10px;
+    padding: 12px 18px 0;
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .brand {
     font-size: 22px;
     gap: 7px;
+    margin-right: auto;
   }
   .brand-icon {
     height: 32px;
@@ -1557,13 +1559,17 @@ b {
     width: 18px;
   }
   .header-inner nav {
-    gap: 15px;
-    margin-left: auto;
+    order: 5;
+    width: 100%;
+    justify-content: space-around;
+    gap: 8px;
+    margin-left: 0;
   }
   .header-inner nav button {
-    font-size: 0;
-    padding: 23px 0;
-    gap: 0;
+    font-size: 10px;
+    padding: 10px 0 13px;
+    gap: 4px;
+    flex-direction: column;
   }
   .header-inner nav button:first-child {
     display: none;
@@ -1572,7 +1578,7 @@ b {
     width: 20px;
   }
   .header-inner nav .active:after {
-    bottom: 12px;
+    bottom: 5px;
     height: 2px;
     width: 14px;
     left: calc(50% - 7px);
@@ -1961,7 +1967,9 @@ b {
   border-radius: 7px;
   font-size: 12px;
   font-weight: 600;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 .demo-merchant-quick button:hover {
   background: #e5f1ea;

@@ -20,7 +20,11 @@ public class MerchantService implements CatalogManagement {
   private final Json json;
 
   public MerchantService(
-      Db db, CatalogService catalog, FulfillmentService fulfillment, OrderService orders, Json json) {
+      Db db,
+      CatalogService catalog,
+      FulfillmentService fulfillment,
+      OrderService orders,
+      Json json) {
     this.db = db;
     this.catalog = catalog;
     this.fulfillment = fulfillment;
@@ -126,6 +130,8 @@ public class MerchantService implements CatalogManagement {
       throw new ApiException(400, "INVALID_DISCOUNT", "满减优惠金额不能大于满减门槛");
     var before = db.lockStore(storeId);
     if (before == null) throw new ApiException(404, "STORE_NOT_FOUND", "店铺不存在");
+    if (request.open() && !bool(before, "is_open") && db.availableStoreSkus(storeId) == 0)
+      throw new ApiException(409, "STORE_NOT_READY", "请先添加至少一款上架且有库存的餐品，再开启营业");
     String prevMode =
         before.get("fulfillment_mode") == null ? "SIMULATED" : s(before, "fulfillment_mode");
     String nextMode = request.fulfillmentMode();
@@ -384,7 +390,10 @@ public class MerchantService implements CatalogManagement {
         String.valueOf(skuId),
         String.format(
             "为菜品「%s」新增规格「%s」（%s，库存%d）",
-            s(product, "name"), request.name().trim(), formatFen(request.price()), request.onHand()));
+            s(product, "name"),
+            request.name().trim(),
+            formatFen(request.price()),
+            request.onHand()));
     evictAfterCommit(storeId);
     return map(
         "id",
@@ -627,14 +636,22 @@ public class MerchantService implements CatalogManagement {
   private List<String> parseIngredients(Object raw) {
     if (raw == null) return List.of();
     if (raw instanceof List<?> list) {
-      return list.stream().map(Object::toString).map(String::trim).filter(s -> !s.isEmpty()).toList();
+      return list.stream()
+          .map(Object::toString)
+          .map(String::trim)
+          .filter(s -> !s.isEmpty())
+          .toList();
     }
     String text = raw.toString().trim();
     if (text.isEmpty()) return List.of();
     @SuppressWarnings("unchecked")
     var parsed = (List<Object>) json.read("{\"items\":" + text + "}").get("items");
     if (parsed == null) return List.of();
-    return parsed.stream().map(Object::toString).map(String::trim).filter(s -> !s.isEmpty()).toList();
+    return parsed.stream()
+        .map(Object::toString)
+        .map(String::trim)
+        .filter(s -> !s.isEmpty())
+        .toList();
   }
 
   private static Integer parseSpiceLevel(Object raw) {
@@ -661,9 +678,7 @@ public class MerchantService implements CatalogManagement {
   }
 
   private static String formatFen(long fen) {
-    return fen % 100 == 0
-        ? "¥" + (fen / 100)
-        : String.format(Locale.ROOT, "¥%.2f", fen / 100.0);
+    return fen % 100 == 0 ? "¥" + (fen / 100) : String.format(Locale.ROOT, "¥%.2f", fen / 100.0);
   }
 
   private void evictAfterCommit(long storeId) {

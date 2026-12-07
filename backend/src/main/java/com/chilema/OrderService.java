@@ -190,6 +190,9 @@ public class OrderService {
       db.orderState(orderId, "REFUNDED", "CANCELLED");
       db.historyEvent(orderId, "REFUNDED", "订单已取消，款项已退回模拟钱包");
       event(orderId, "order.refunded");
+      // The durable behavior sequence also wakes database catch-up when MQ is unavailable.
+      // Projection treats this as source invalidation, never as a negative taste preference.
+      shop.record(user, "ORDER_REFUNDED", null, map("orderId", orderId, "total", amount));
     }
     return save(user, "CANCEL_ORDER", key, payload, view(db.orderById(orderId)));
   }

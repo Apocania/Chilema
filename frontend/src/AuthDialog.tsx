@@ -76,12 +76,14 @@ export async function authenticationResult(
           user &&
           (!expectedUsername ||
             user.username === expectedUsername.trim().toLowerCase()) &&
-          (path !== "/me/merchant-onboarding" || user.role === "MERCHANT")
+          (path !== "/me/merchant-onboarding" || user.role === "MERCHANT") &&
+          (path !== "/me/rider-onboarding" || user.canDeliver === true)
         )
           return user;
       } catch (verificationError) {
         if (
-          path === "/me/merchant-onboarding" &&
+          (path === "/me/merchant-onboarding" ||
+            path === "/me/rider-onboarding") &&
           verificationError instanceof ApiError &&
           verificationError.status === 401
         )
@@ -89,11 +91,13 @@ export async function authenticationResult(
       }
       throw new ApiError(
         "AUTH_RESULT_UNKNOWN",
-        path === "/me/merchant-onboarding"
-          ? "开店结果待确认，请重新登录后查看商家工作台；再次开通不会重复创建店铺"
-          : path === "/auth/sessions"
-            ? "登录结果待确认，请重新输入密码登录；暂未确认身份前不会展示私有内容"
-            : "提交结果待确认，请用刚填写的账号密码登录查看；注册不会重复发放余额",
+        path === "/me/rider-onboarding"
+          ? "骑手开通结果待确认，请重新登录并查看骑手工作台"
+          : path === "/me/merchant-onboarding"
+            ? "开店结果待确认，请重新登录后查看商家工作台；再次开通不会重复创建店铺"
+            : path === "/auth/sessions"
+              ? "登录结果待确认，请重新输入密码登录；暂未确认身份前不会展示私有内容"
+              : "提交结果待确认，请用刚填写的账号密码登录查看；注册不会重复发放余额",
       );
     }
     throw error;

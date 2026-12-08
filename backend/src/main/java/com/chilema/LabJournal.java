@@ -85,7 +85,11 @@ public class LabJournal extends OncePerRequestFilter {
     } finally {
       boolean auth =
           req.getRequestURI().contains("/auth/")
-              || req.getRequestURI().equals("/api/v1/me/merchant-onboarding");
+              || req.getRequestURI().equals("/api/v1/me/merchant-onboarding")
+              || req.getRequestURI().equals("/api/v1/me/rider-onboarding")
+              || req.getRequestURI().startsWith("/api/v1/rider/")
+              || req.getRequestURI().contains("/delivery-issues/")
+              || req.getRequestURI().matches("/api/v1/merchant/stores/[0-9]+/orders");
       var row =
           map(
               "requestId",

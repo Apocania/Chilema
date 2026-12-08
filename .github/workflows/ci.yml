@@ -67,7 +67,7 @@ jobs:
           exit 1
       - name: Real checkout browser tests
         working-directory: frontend
-        run: pnpm test:e2e checkout.spec.ts
+        run: pnpm test:e2e checkout.spec.ts rider.spec.ts
       - name: Recovery and persistence against real services
         run: node scripts/verify-runtime.mjs --faults
       - name: Capture failed service diagnostics

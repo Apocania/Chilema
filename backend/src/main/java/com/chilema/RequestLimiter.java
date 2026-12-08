@@ -33,6 +33,10 @@ public class RequestLimiter {
     entry("onboarding", String.valueOf(user), onboardingLimit, "开店尝试较多，请一分钟后再试");
   }
 
+  public void riderOnboarding(long user) {
+    entry("rider-onboarding", String.valueOf(user), onboardingLimit, "开通尝试较多，请一分钟后再试");
+  }
+
   private void entry(String kind, String identity, int limit, String message) {
     try {
       Long count =

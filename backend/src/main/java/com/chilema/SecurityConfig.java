@@ -25,7 +25,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Configuration
 public class SecurityConfig {
   public record User(
-      long id, String username, String displayName, String role, List<Long> merchantStoreIds) {
+      long id,
+      String username,
+      String displayName,
+      String role,
+      List<Long> merchantStoreIds,
+      boolean canDeliver) {
+    public User(
+        long id, String username, String displayName, String role, List<Long> merchantStoreIds) {
+      this(id, username, displayName, role, merchantStoreIds, false);
+    }
+
     public User(long id, String username, String displayName) {
       this(id, username, displayName, "CONSUMER", List.of());
     }
@@ -76,6 +86,8 @@ public class SecurityConfig {
                     .hasAuthority("AGENT_ADMIN")
                     .requestMatchers("/internal/agent-worker/**")
                     .hasAuthority("AGENT_WORKER")
+                    .requestMatchers("/api/v1/rider/**")
+                    .hasRole("RIDER")
                     .requestMatchers("/api/v1/merchant/**")
                     .hasRole("MERCHANT")
                     .requestMatchers(
@@ -151,18 +163,23 @@ public class SecurityConfig {
                     String role = u.get("role") == null ? "CONSUMER" : s(u, "role");
                     List<Long> storeIds =
                         "MERCHANT".equals(role) ? db.merchantStoreIds(userId) : List.of();
-                    List<SimpleGrantedAuthority> authorities =
-                        "MERCHANT".equals(role)
-                            ? List.of(
-                                new SimpleGrantedAuthority("ROLE_MERCHANT"),
-                                new SimpleGrantedAuthority("ROLE_CONSUMER"))
-                            : List.of(new SimpleGrantedAuthority("ROLE_CONSUMER"));
+                    boolean rider = db.isRider(userId);
+                    var authorities = new java.util.ArrayList<SimpleGrantedAuthority>();
+                    authorities.add(new SimpleGrantedAuthority("ROLE_CONSUMER"));
+                    if ("MERCHANT".equals(role))
+                      authorities.add(new SimpleGrantedAuthority("ROLE_MERCHANT"));
+                    if (rider) authorities.add(new SimpleGrantedAuthority("ROLE_RIDER"));
                     request.setAttribute("chilema.userId", userId);
                     SecurityContextHolder.getContext()
                         .setAuthentication(
                             new UsernamePasswordAuthenticationToken(
                                 new User(
-                                    userId, s(u, "username"), s(u, "display_name"), role, storeIds),
+                                    userId,
+                                    s(u, "username"),
+                                    s(u, "display_name"),
+                                    role,
+                                    storeIds,
+                                    rider),
                                 null,
                                 authorities));
                   }

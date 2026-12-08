@@ -125,6 +125,34 @@ public interface Db {
   @Select("SELECT * FROM stores WHERE id=#{id} FOR UPDATE")
   Map<String, Object> lockStore(long id);
 
+  @Select("SELECT * FROM stores WHERE id=#{id} FOR SHARE")
+  Map<String, Object> checkoutStore(long id);
+
+  @Update(
+      "UPDATE stores SET delivery_mode=#{mode},pickup_point=#{point},version=version+1 WHERE"
+          + " id=#{id}")
+  void deliverySettings(
+      @Param("id") long id, @Param("mode") String mode, @Param("point") String point);
+
+  @Select("SELECT EXISTS(SELECT 1 FROM rider_profiles WHERE user_id=#{id})")
+  boolean isRider(long id);
+
+  @Insert("INSERT INTO delivery_tasks(id,order_id) VALUES(#{id},#{order})")
+  void createDeliveryTask(@Param("id") String id, @Param("order") String order);
+
+  @Insert(
+      "INSERT INTO"
+          + " delivery_task_events(task_id,task_version,actor_id,action,from_status,to_status,note)"
+          + " VALUES(#{task},#{version},#{actor},#{action},#{before},#{after},#{note})")
+  void deliveryEvent(
+      @Param("task") String task,
+      @Param("version") long version,
+      @Param("actor") long actor,
+      @Param("action") String action,
+      @Param("before") String before,
+      @Param("after") String after,
+      @Param("note") String note);
+
   @Select("SELECT fulfillment_mode FROM stores WHERE id=#{id}")
   String storeFulfillmentMode(long id);
 
@@ -133,6 +161,7 @@ public interface Db {
           + "is_open=#{open},delivery_fee=#{deliveryFee},packaging_fee=#{packagingFee},"
           + "min_spend=#{minSpend},discount_threshold=#{discountThreshold},"
           + "discount_amount=#{discountAmount},eta_minutes=#{etaMinutes},"
+          + "delivery_mode=IF(#{fulfillmentMode}='SIMULATED','SIMULATED',delivery_mode),"
           + "fulfillment_mode=#{fulfillmentMode},version=version+1 WHERE id=#{id}")
   void updateStore(Map<String, Object> values);
 
@@ -187,27 +216,34 @@ public interface Db {
           + " i.sku_id=s.id WHERE p.store_id=#{storeId} ORDER BY p.id,s.id")
   List<Map<String, Object>> merchantCatalog(long storeId);
 
-  @Select("SELECT * FROM orders WHERE store_id=#{storeId} ORDER BY created_at DESC LIMIT 100")
+  String ORDER_VIEW =
+      "SELECT o.*,t.id task_id,t.status task_status,t.version task_version,t.updated_at"
+          + " task_updated,t.created_at task_ready,t.claimed_at task_claimed,t.picked_up_at"
+          + " task_picked_up,t.delivered_at task_delivered,t.issue_note FROM orders o LEFT JOIN"
+          + " delivery_tasks t ON t.order_id=o.id ";
+
+  @Select(ORDER_VIEW + "WHERE o.store_id=#{storeId} ORDER BY o.created_at DESC LIMIT 100")
   List<Map<String, Object>> storeOrders(long storeId);
 
   @Select(
       "SELECT COUNT(CASE WHEN payment_state='PAID' AND fulfillment_state='NOT_STARTED' THEN 1 END)"
           + " pending_accept, COUNT(CASE WHEN payment_state='PAID' AND fulfillment_state"
-          + " IN('ACCEPTED','PREPARING','DELIVERING') THEN 1 END) in_progress, COUNT(CASE WHEN"
-          + " payment_state='PAID' THEN 1 END) paid_orders, COALESCE(SUM(CASE WHEN"
+          + " IN('ACCEPTED','PREPARING','READY_FOR_PICKUP','DELIVERING') THEN 1 END) in_progress,"
+          + " COUNT(CASE WHEN payment_state='PAID' THEN 1 END) paid_orders, COALESCE(SUM(CASE WHEN"
           + " payment_state='PAID' THEN total_amount ELSE 0 END),0) paid_revenue FROM orders WHERE"
           + " store_id=#{storeId}")
   Map<String, Object> storeOrderStats(long storeId);
 
   @Update(
-      "UPDATE orders SET next_run_at=NULL WHERE store_id=#{storeId} AND payment_state='PAID' AND"
-          + " fulfillment_state IN('NOT_STARTED','ACCEPTED','PREPARING')")
+      "UPDATE orders SET next_run_at=NULL WHERE store_id=#{storeId} AND delivery_mode='SIMULATED'"
+          + " AND payment_state='PAID' AND fulfillment_state"
+          + " IN('NOT_STARTED','ACCEPTED','PREPARING')")
   void pauseStoreAutoFulfillment(long storeId);
 
   @Update(
       "UPDATE orders SET next_run_at=DATE_ADD(UTC_TIMESTAMP(6),INTERVAL #{delay} SECOND) WHERE"
-          + " store_id=#{storeId} AND payment_state='PAID' AND fulfillment_state"
-          + " IN('NOT_STARTED','ACCEPTED','PREPARING') AND next_run_at IS NULL")
+          + " store_id=#{storeId} AND delivery_mode='SIMULATED' AND payment_state='PAID' AND"
+          + " fulfillment_state IN('NOT_STARTED','ACCEPTED','PREPARING') AND next_run_at IS NULL")
   void resumeStoreAutoFulfillment(@Param("storeId") long storeId, @Param("delay") int delay);
 
   @Insert(
@@ -332,18 +368,18 @@ public interface Db {
 
   @Insert(
       "INSERT INTO"
-          + " orders(id,user_id,store_id,quote_id,payment_state,fulfillment_state,total_amount,snapshot,coupon_id,expires_at)"
-          + " VALUES(#{id},#{userId},#{storeId},#{quoteId},'PENDING','NOT_STARTED',#{total},#{snapshot},#{couponId},DATE_ADD(UTC_TIMESTAMP(6),INTERVAL"
+          + " orders(id,user_id,store_id,quote_id,payment_state,fulfillment_state,total_amount,snapshot,coupon_id,delivery_mode,pickup_point_snapshot,expires_at)"
+          + " VALUES(#{id},#{userId},#{storeId},#{quoteId},'PENDING','NOT_STARTED',#{total},#{snapshot},#{couponId},COALESCE(#{deliveryMode},'SIMULATED'),#{pickupPoint},DATE_ADD(UTC_TIMESTAMP(6),INTERVAL"
           + " #{ttl} SECOND))")
   void order(Map<String, Object> values);
 
-  @Select("SELECT * FROM orders WHERE id=#{id}")
+  @Select(ORDER_VIEW + "WHERE o.id=#{id}")
   Map<String, Object> orderById(String id);
 
   @Select("SELECT * FROM orders WHERE id=#{id} FOR UPDATE")
   Map<String, Object> lockOrder(String id);
 
-  @Select("SELECT * FROM orders WHERE user_id=#{id} ORDER BY created_at DESC LIMIT 100")
+  @Select(ORDER_VIEW + "WHERE o.user_id=#{id} ORDER BY o.created_at DESC LIMIT 100")
   List<Map<String, Object>> orders(long id);
 
   @Select(
@@ -385,8 +421,8 @@ public interface Db {
   List<String> expiredOrders();
 
   @Select(
-      "SELECT id FROM orders WHERE payment_state='PAID' AND next_run_at<=UTC_TIMESTAMP(6) ORDER BY"
-          + " next_run_at LIMIT 30")
+      "SELECT id FROM orders WHERE payment_state='PAID' AND delivery_mode='SIMULATED' AND"
+          + " next_run_at<=UTC_TIMESTAMP(6) ORDER BY next_run_at LIMIT 30")
   List<String> dueOrders();
 
   @Update(

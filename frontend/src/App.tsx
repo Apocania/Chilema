@@ -63,6 +63,8 @@ import AuthDialog from "./AuthDialog";
 import MerchantOnboarding from "./MerchantOnboarding";
 import { AuthProvider, type AuthState } from "./auth";
 
+import { deliveryLabel } from "./delivery";
+const RiderPanel = lazy(() => import("./RiderPanel"));
 const MerchantPanel = lazy(() => import("./MerchantPanel"));
 
 const emptyCart: Cart = { version: 0, storeId: null, items: [] };
@@ -73,6 +75,7 @@ const statusText: Record<string, string> = {
   REFUNDED: "已退款",
   NOT_STARTED: "等待店铺接单",
   ACCEPTED: "店铺已接单",
+  READY_FOR_PICKUP: "已出餐，等待骑手",
   PREPARING: "正在备餐",
   DELIVERING: "配送途中",
   COMPLETED: "已送达",
@@ -201,8 +204,15 @@ function Application({ auth }: { auth: AuthState }) {
   const user = auth.user;
   const qc = useQueryClient();
   const [page, setPage] = useState<
-    "home" | "orders" | "wallet" | "chat" | "profile" | "merchant"
-  >(user?.role === "MERCHANT" ? "merchant" : "home");
+    "home" | "orders" | "wallet" | "chat" | "profile" | "merchant" | "rider"
+  >(
+    user?.canDeliver &&
+      sessionStorage.getItem("chilema.rider-page") === String(user.id)
+      ? "rider"
+      : user?.role === "MERCHANT"
+        ? "merchant"
+        : "home",
+  );
   const [storeId, setStoreId] = useState<number | null>(() => {
     const id = Number(new URLSearchParams(location.search).get("labStore"));
     return import.meta.env.VITE_LAB === "true" &&
@@ -390,7 +400,14 @@ function Application({ auth }: { auth: AuthState }) {
     setQuote(null);
   }
   function go(
-    next: "home" | "orders" | "wallet" | "chat" | "profile" | "merchant",
+    next:
+      | "home"
+      | "orders"
+      | "wallet"
+      | "chat"
+      | "profile"
+      | "merchant"
+      | "rider",
   ) {
     if (next !== "home" && !user) {
       setLogin(true);
@@ -400,6 +417,9 @@ function Application({ auth }: { auth: AuthState }) {
       setNotice("仅商家账号可进入商家工作台");
       return;
     }
+    if (next === "rider" && user)
+      sessionStorage.setItem("chilema.rider-page", String(user.id));
+    else sessionStorage.removeItem("chilema.rider-page");
     setPage(next);
     setStoreId(null);
     setInput("");
@@ -622,6 +642,15 @@ function Application({ auth }: { auth: AuthState }) {
                 商家工作台
               </button>
             )}
+            {user && (
+              <button
+                className={page === "rider" ? "active" : ""}
+                onClick={() => go("rider")}
+              >
+                <Truck size={17} />{" "}
+                {user.canDeliver ? "骑手工作台" : "开通骑手"}
+              </button>
+            )}
           </nav>
           <button
             className="cart-toggle icon-button"
@@ -660,6 +689,11 @@ function Application({ auth }: { auth: AuthState }) {
         </div>
       </header>
       <main className="main">
+        {page === "rider" && user && (
+          <Suspense fallback={<p>正在读取骑手工作台…</p>}>
+            <RiderPanel user={user} onComplete={auth.complete} />
+          </Suspense>
+        )}
         {page === "profile" && user && (
           <ProfilePanel key={user.id} user={user} onOrder={setOrderId} />
         )}
@@ -1042,13 +1076,12 @@ function Application({ auth }: { auth: AuthState }) {
                       <span
                         className={`status ${o.paymentState === "PAID" ? "green" : ""}`}
                       >
-                        {
+                        {deliveryLabel(o) ??
                           statusText[
                             o.paymentState === "PAID"
                               ? o.fulfillmentState
                               : o.paymentState
-                          ]
-                        }
+                          ]}
                       </span>
                       <b>{money(o.total)}</b>
                     </div>
@@ -1421,13 +1454,12 @@ function Application({ auth }: { auth: AuthState }) {
                 <span
                   className={`status ${order.paymentState === "PAID" ? "green" : ""}`}
                 >
-                  {
+                  {deliveryLabel(order) ??
                     statusText[
                       order.paymentState === "PAID"
                         ? order.fulfillmentState
                         : order.paymentState
-                    ]
-                  }
+                    ]}
                 </span>
                 <h2 className="order-store-title">
                   {order.snapshot.storeName}
@@ -1544,10 +1576,12 @@ function Application({ auth }: { auth: AuthState }) {
                       已通过模拟钱包支付
                       <small>
                         <Truck size={14} />
-                        {stores.data?.find((s) => s.id === order.storeId)
-                          ?.fulfillmentMode === "MERCHANT"
-                          ? "由商家接单备餐，模拟骑手配送"
-                          : "履约进度由模拟事件推动"}
+                        {order.deliveryMode === "RIDER"
+                          ? "由门店出餐，骑手交接配送"
+                          : stores.data?.find((s) => s.id === order.storeId)
+                                ?.fulfillmentMode === "MERCHANT"
+                            ? "由商家接单备餐，模拟骑手配送"
+                            : "履约进度由模拟事件推动"}
                       </small>
                     </p>
                   </div>

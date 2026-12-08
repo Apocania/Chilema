@@ -294,3 +294,71 @@ test("an incomplete lookup result cannot falsely resolve a previous payment", as
   assert.equal(c.pendingOperation().operation, "PAY_ORDER");
   assert.equal(c.calls.length, 4);
 });
+
+test("rider handoff recovery verifies the original account and receipt before clearing the pending action", async (t) => {
+  const cmd = {
+    userId: 7,
+    taskId: "task-one",
+    version: 3,
+    action: "pickup",
+    key: "original-pickup",
+  };
+  const receipt = {
+    taskId: cmd.taskId,
+    action: "PICKUP",
+    resultingVersion: 4,
+    resultingState: "PICKED_UP",
+  };
+  const c = await client(t, [
+    csrf(),
+    broken(),
+    json({ ...receipt, taskId: "different" }),
+    json(receipt),
+  ]);
+  c.resetIdentityRequests(7);
+  await assert.rejects(c.submitRiderAction(cmd));
+  assert.deepEqual(c.pendingRiderAction(7), cmd);
+  c.resetIdentityRequests(8);
+  assert.equal(c.pendingRiderAction(8), null);
+  await assert.rejects(
+    c.submitRiderAction(cmd, true),
+    (e) => e.code === "AUTH_CHANGED",
+  );
+  assert.equal(c.calls.length, 2);
+  c.resetIdentityRequests(7);
+  await assert.rejects(
+    c.submitRiderAction(cmd, true),
+    (e) => e.code === "RESULT_UNKNOWN",
+  );
+  assert.deepEqual(c.pendingRiderAction(7), cmd);
+  assert.deepEqual(await c.submitRiderAction(cmd, true), receipt);
+  assert.ok(
+    c.calls
+      .at(-1)
+      .url.endsWith("/operations/RIDER_PICKUP/by-key/original-pickup"),
+  );
+  assert.equal(c.pendingRiderAction(7), null);
+});
+
+test("unknown rider receipt retries exactly the original handoff", async (t) => {
+  const cmd = {
+    userId: 4,
+    taskId: "task-two",
+    version: 5,
+    action: "release",
+    note: "临时离开",
+    key: "release-key",
+  };
+  const receipt = {
+    taskId: cmd.taskId,
+    action: "RELEASE",
+    resultingVersion: 6,
+    resultingState: "OPEN",
+  };
+  const c = await client(t, [csrf(), broken(), missing(), json(receipt)]);
+  c.resetIdentityRequests(4);
+  await assert.rejects(c.submitRiderAction(cmd));
+  assert.deepEqual(await c.submitRiderAction(cmd, true), receipt);
+  assert.equal(c.calls[1].body, c.calls[3].body);
+  assert.equal(c.calls[3].headers.get("Idempotency-Key"), cmd.key);
+});

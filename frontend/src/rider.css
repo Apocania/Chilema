@@ -1,0 +1,74 @@
+.rider-workspace {
+  max-width: 760px;
+  margin: 28px auto;
+}
+.rider-heading,
+.rider-workspace h1,
+.rider-card h2,
+.rider-tabs,
+.rider-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+.rider-heading {
+  justify-content: space-between;
+  margin-block-end: 1.2rem;
+}
+.rider-tabs {
+  border-bottom: 1px solid #dce5da;
+  margin-block: 1rem;
+}
+.rider-tabs button {
+  padding: 0.7rem 0.75rem;
+  border-bottom: 3px solid transparent;
+}
+.rider-tabs button[aria-pressed="true"] {
+  border-color: #397148;
+  color: #295e39;
+  font-weight: 700;
+}
+.rider-card {
+  display: grid;
+  gap: 0.85rem;
+  border: 1px solid #dce5da;
+  border-radius: 14px;
+  padding: 1.1rem;
+  margin-block: 0.9rem;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.rider-card h2,
+.rider-card p {
+  margin: 0;
+}
+.rider-card h2 {
+  font-size: 1.15rem;
+}
+.rider-card label {
+  display: grid;
+  gap: 0.4rem;
+}
+.rider-card input {
+  padding: 0.65rem;
+  border: 1px solid #b8c5b7;
+  border-radius: 6px;
+  min-width: 0;
+  font: inherit;
+}
+.rider-card small {
+  display: block;
+  color: #546554;
+}
+.rider-card button {
+  justify-self: start;
+}
+.rider-card ul {
+  margin: 0;
+  padding-inline-start: 1.35rem;
+}
+.rider-empty {
+  text-align: center;
+  padding: 2rem 0.75rem;
+}

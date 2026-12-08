@@ -78,7 +78,8 @@ public class SessionService {
         s(row, "username"),
         s(row, "display_name"),
         role,
-        "MERCHANT".equals(role) ? db.merchantStoreIds(user) : List.of());
+        "MERCHANT".equals(role) ? db.merchantStoreIds(user) : List.of(),
+        db.isRider(user));
   }
 
   public String current(HttpServletRequest request) {

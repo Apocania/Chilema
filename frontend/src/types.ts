@@ -4,6 +4,7 @@ export type User = {
   displayName: string;
   role?: "CONSUMER" | "MERCHANT";
   merchantStoreIds?: number[];
+  canDeliver?: boolean;
 };
 export type Store = {
   id: number;
@@ -116,6 +117,19 @@ export type Order = {
   storeId: number;
   paymentState: "PENDING" | "PAID" | "CLOSED" | "REFUNDED";
   fulfillmentState: string;
+  deliveryMode?: "SIMULATED" | "RIDER";
+  deliverySummary?: {
+    status: string;
+    version: number;
+    hasIssue: boolean;
+    updatedAt: string;
+    readyAt?: string;
+    claimedAt?: string | null;
+    pickedUpAt?: string | null;
+    deliveredAt?: string | null;
+  } | null;
+  deliveryTaskId?: string | null;
+  deliveryIssue?: string | null;
   total: number;
   snapshot: Snapshot;
   createdAt: string;
@@ -142,6 +156,8 @@ export type MerchantStore = Store & {
   fulfillmentMode: "SIMULATED" | "MERCHANT";
   version: number;
   stats: MerchantStoreStats;
+  deliveryMode?: "SIMULATED" | "RIDER";
+  pickupPoint?: string | null;
 };
 export type MerchantSku = {
   id: number;

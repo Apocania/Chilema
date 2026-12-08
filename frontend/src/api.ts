@@ -121,7 +121,9 @@ export async function api<T>(
   }
   if (
     mutation &&
-    (path.startsWith("/auth/") || path === "/me/merchant-onboarding")
+    (path.startsWith("/auth/") ||
+      path === "/me/merchant-onboarding" ||
+      path === "/me/rider-onboarding")
   )
     csrf = undefined;
   try {
@@ -287,6 +289,103 @@ export async function recoverOperation<T>(operation: PendingOperation) {
     throw error;
   }
 }
+export type RiderAction = "claim" | "release" | "pickup" | "deliver" | "issues";
+export type RiderCommand = {
+  userId: number;
+  taskId: string;
+  version: number;
+  action: RiderAction;
+  note?: string;
+  key: string;
+};
+const resultStates: Record<RiderAction, string> = {
+  claim: "ASSIGNED",
+  release: "OPEN",
+  pickup: "PICKED_UP",
+  deliver: "DELIVERED",
+  issues: "PICKED_UP",
+};
+const riderSlot = (id: number) => `chilema.delivery:${id}`;
+export function pendingRiderAction(userId: number): RiderCommand | null {
+  try {
+    const saved = JSON.parse(
+      sessionStorage.getItem(riderSlot(userId)) ?? "null",
+    );
+    return saved?.userId === userId ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function submitRiderAction(
+  command: RiderCommand,
+  recover = false,
+) {
+  const { userId, taskId, version, action, key, note } = command;
+  const epoch = identityVersion;
+  function verifyOwner() {
+    if (operationOwner !== userId || identityVersion !== epoch)
+      throw identityChanged(true);
+  }
+  verifyOwner();
+  const previous = pendingRiderAction(userId);
+  if (previous && previous.key !== key)
+    throw new ApiError("PENDING_DELIVERY", "请先核实上次交接");
+  sessionStorage.setItem(riderSlot(userId), JSON.stringify(command));
+  const name = action === "issues" ? "ISSUE" : action.toUpperCase();
+  type Receipt = {
+    taskId: string;
+    action: string;
+    resultingVersion: number;
+    resultingState: string;
+  };
+  try {
+    let receipt: Receipt | undefined;
+    if (recover) {
+      try {
+        receipt = await api<Receipt>(`/operations/RIDER_${name}/by-key/${key}`);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === "OPERATION_UNKNOWN"))
+          throw error;
+      }
+    }
+    verifyOwner();
+    if (!receipt)
+      receipt = await api<Receipt>(`/rider/tasks/${taskId}/${action}`, {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+        body: JSON.stringify({ expectedVersion: version, note }),
+      });
+    verifyOwner();
+    if (
+      receipt?.taskId !== taskId ||
+      receipt.action !== name ||
+      receipt.resultingVersion !== version + 1 ||
+      receipt.resultingState !== resultStates[action]
+    )
+      throw new ApiError(
+        "RESULT_UNKNOWN",
+        "暂未收到完整交接回执，请查询结果",
+        200,
+        true,
+      );
+    sessionStorage.removeItem(riderSlot(userId));
+    return receipt;
+  } catch (error) {
+    if (
+      epoch === identityVersion &&
+      operationOwner === userId &&
+      error instanceof ApiError &&
+      !error.uncertain &&
+      error.status !== 401 &&
+      error.code !== "AUTH_CHANGED" &&
+      (!recover || error.status === 409 || error.code === "TASK_NOT_FOUND")
+    )
+      sessionStorage.removeItem(riderSlot(userId));
+    throw error;
+  }
+}
+
 export const money = (fen: number) =>
   new Intl.NumberFormat("zh-CN", {
     style: "currency",

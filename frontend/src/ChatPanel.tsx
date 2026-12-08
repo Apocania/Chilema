@@ -14,6 +14,7 @@ import { api, ApiError, money, timestamp, transaction } from "./api";
 import { FoodArt } from "./FoodArt";
 import { Fees } from "./CheckoutFees";
 import type { Address, Order, Snapshot, User } from "./types";
+import { deliveryLabel } from "./delivery";
 import "./chat.css";
 
 type AgentEvent = {
@@ -519,7 +520,8 @@ export default function ChatPanel({
             <p className="agent-paid">
               {card.order?.paymentState === "REFUNDED"
                 ? "已退款"
-                : (fulfillment[card.order?.fulfillmentState ?? ""] ??
+                : (deliveryLabel(card.order) ??
+                  fulfillment[card.order?.fulfillmentState ?? ""] ??
                   "订单状态已更新")}
             </p>
             <button

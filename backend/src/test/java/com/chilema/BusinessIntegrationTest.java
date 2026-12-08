@@ -79,6 +79,7 @@ class BusinessIntegrationTest {
   @Autowired SessionService userSessions;
   @Autowired MerchantService merchantCatalog;
   @Autowired ProductSpecifications specifications;
+  @Autowired DeliveryService delivery;
   @Autowired CatalogService catalog;
 
   private AuthRequests.Registration registration(boolean merchant) {
@@ -909,6 +910,154 @@ class BusinessIntegrationTest {
             .noneMatch(f -> "CATEGORY".equals(s(f, "feature_key"))));
   }
 
+  @Test
+  @SuppressWarnings("unchecked")
+  void riderHandoffsKeepOneOwnerAcrossModeChangesRetriesAndAgentCheckout() throws Exception {
+    var registration = registration(true);
+    long seller = accounts.register(registration, accounts.encode(registration.password()));
+    long store = db.merchantStoreIds(seller).getFirst();
+    long buyer = newUser(), a = newUser(), b = newUser();
+    merchantCatalog.createProduct(
+        seller,
+        store,
+        new MerchantRequests.CreateProduct(
+            "交接奶茶",
+            "取餐核对",
+            "饮品",
+            "",
+            "tea",
+            true,
+            "大杯 · 半糖 · 少冰",
+            800,
+            10,
+            null,
+            true,
+            List.of("茶")));
+    long sku = n(db.merchantCatalog(store).getFirst(), "sku_id");
+    var settings =
+        new MerchantRequests.UpdateStore(
+            "骑手验收店", "饮品", "取餐核对", true, 0, 0, 0, 0, 0, 20, "MERCHANT");
+    merchantCatalog.updateStore(seller, store, settings);
+    merchantCatalog.deliverySettings(
+        seller, store, "RIDER", "东门三号窗", n(db.store(store), "version"));
+    try {
+      assertTrue(delivery.enroll(a, "test-password"));
+      assertFalse(delivery.enroll(a, "test-password"));
+      assertTrue(userSessions.view(a).canDeliver());
+      delivery.enroll(b, "test-password");
+      delivery.availability(a, true);
+      delivery.availability(b, true);
+
+      String manual = s(create(buyer, sku), "id");
+      orders.pay(buyer, manual, id());
+      var card = agentCard(buyer, sku);
+      var agentOrder =
+          agentCheckout.checkout(buyer, s(card, "cardId"), n(card, "cardRevision"), id());
+      String agent = s(agentOrder, "id");
+      assertEquals("RIDER", agentOrder.get("deliveryMode"));
+      var wallet = db.balance(buyer);
+      merchantCatalog.updateStore(
+          seller,
+          store,
+          new MerchantRequests.UpdateStore(
+              "骑手验收店", "饮品", "取餐核对", true, 0, 0, 0, 0, 0, 20, "SIMULATED"));
+      for (String order : List.of(manual, agent)) {
+        fulfillment.consume(map("eventId", id(), "type", "order.paid", "orderId", order));
+        assertNull(db.orderById(order).get("next_run_at"));
+        merchantCatalog.acceptOrder(seller, store, order);
+        merchantCatalog.prepareOrder(seller, store, order);
+        merchantCatalog.dispatchOrder(seller, store, order);
+        merchantCatalog.dispatchOrder(seller, store, order);
+        fulfillment.advance(order);
+        assertEquals("READY_FOR_PICKUP", s(db.orderById(order), "fulfillment_state"));
+      }
+      String first = s(db.orderById(manual), "task_id"), second = s(db.orderById(agent), "task_id");
+      var lobby = (List<Map<String, Object>>) delivery.page(a, false, null).get("items");
+      var listed = lobby.stream().filter(t -> first.equals(t.get("id"))).findFirst().orElseThrow();
+      assertFalse(listed.containsKey("address"));
+      assertFalse(listed.containsKey("items"));
+      assertEquals("东门三号窗", listed.get("pickupPoint"));
+
+      long winner;
+      try (var pool = Executors.newFixedThreadPool(2)) {
+        var gate = new CountDownLatch(1);
+        var candidates = List.of(a, b);
+        var results =
+            candidates.stream()
+                .map(
+                    r ->
+                        pool.submit(
+                            () -> {
+                              gate.await();
+                              try {
+                                delivery.act(r, first, DeliveryService.Action.CLAIM, 1, null, id());
+                                return r;
+                              } catch (ApiException conflict) {
+                                assertEquals(409, conflict.status);
+                                return 0L;
+                              }
+                            }))
+                .toList();
+        gate.countDown();
+        long left = results.get(0).get(10, TimeUnit.SECONDS),
+            right = results.get(1).get(10, TimeUnit.SECONDS);
+        assertTrue((left == 0) != (right == 0));
+        winner = left + right;
+      }
+      long other = winner == a ? b : a;
+      assertEquals(
+          "RIDER_BUSY",
+          assertThrows(
+                  ApiException.class,
+                  () -> delivery.act(winner, second, DeliveryService.Action.CLAIM, 1, null, id()))
+              .code);
+      delivery.act(winner, first, DeliveryService.Action.RELEASE, 2, "暂时离开", id());
+      assertNull(delivery.current(winner).get("task"));
+      delivery.act(other, first, DeliveryService.Action.CLAIM, 3, null, id());
+      assertThrows(
+          ApiException.class,
+          () -> delivery.act(winner, first, DeliveryService.Action.PICKUP, 4, null, id()));
+      var active = (Map<String, Object>) delivery.current(other).get("task");
+      assertEquals(
+          "大杯 · 半糖 · 少冰",
+          ((List<Map<String, Object>>) active.get("items")).getFirst().get("skuName"));
+      String pickupKey = id();
+      var receipt = delivery.act(other, first, DeliveryService.Action.PICKUP, 4, null, pickupKey);
+      assertEquals(
+          json.canonical(receipt),
+          json.canonical(
+              delivery.act(other, first, DeliveryService.Action.PICKUP, 4, null, pickupKey)));
+      assertEquals(
+          json.canonical(receipt),
+          json.canonical(orders.operation(other, "RIDER_PICKUP", pickupKey)));
+      delivery.act(other, first, DeliveryService.Action.ISSUE, 5, "收件人稍后到", id());
+      assertThrows(
+          ApiException.class,
+          () -> delivery.act(other, first, DeliveryService.Action.DELIVER, 6, null, id()));
+      assertThrows(
+          ApiException.class, () -> delivery.resolve(winner, store, manual, first, 6, "已联系", id()));
+      delivery.resolve(seller, store, manual, first, 6, "已联系", id());
+      delivery.act(other, first, DeliveryService.Action.DELIVER, 7, null, id());
+      assertNull(delivery.current(other).get("task"));
+      assertEquals("COMPLETED", s(orders.get(buyer, manual), "fulfillmentState"));
+      delivery.act(other, second, DeliveryService.Action.CLAIM, 1, null, id());
+      delivery.act(other, second, DeliveryService.Action.PICKUP, 2, null, id());
+      delivery.act(other, second, DeliveryService.Action.DELIVER, 3, null, id());
+      assertEquals(
+          "COMPLETED",
+          ((Map<?, ?>) agentCards.view(buyer, s(card, "cardId")).get("order"))
+              .get("fulfillmentState"));
+      assertEquals(wallet, db.balance(buyer));
+      assertEquals(
+          8,
+          jdbc.queryForObject(
+              "SELECT COUNT(*) FROM delivery_task_events WHERE task_id=?", Integer.class, first));
+    } finally {
+      jdbc.update("UPDATE stores SET is_open=FALSE WHERE id=?", store);
+      catalog.evictMenu(store);
+    }
+  }
+
   long newUser() {
     return Objects.requireNonNull(
         tx.execute(
@@ -1284,6 +1433,10 @@ class BusinessIntegrationTest {
   }
 
   Map<String, Object> agentCard(long user) {
+    return agentCard(user, 1011);
+  }
+
+  Map<String, Object> agentCard(long user, long skuId) {
     var run = agentTask(user);
     agentResult(run, "set_constraints", map("budget", 3000));
     var quote =
@@ -1292,7 +1445,7 @@ class BusinessIntegrationTest {
             "quote_selection",
             map(
                 "items",
-                List.of(map("skuId", 1011, "quantity", 1, "note", "")),
+                List.of(map("skuId", skuId, "quantity", 1, "note", "")),
                 "addressId",
                 n(db.addresses(user).getFirst(), "id"),
                 "couponId",

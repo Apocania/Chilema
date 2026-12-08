@@ -26,6 +26,7 @@ import type {
   Order,
   User,
 } from "./types";
+import { deliveryLabel } from "./delivery";
 import "./merchant.css";
 
 type TabId = "orders" | "catalog" | "settings";
@@ -638,6 +639,11 @@ export default function MerchantPanel({
   const [npPriceYuan, setNpPriceYuan] = useState("22");
   const [npOnHand, setNpOnHand] = useState("30");
 
+  const [deliveryMode, setDeliveryMode] = useState<"SIMULATED" | "RIDER">(
+    "SIMULATED",
+  );
+  const [pickupPoint, setPickupPoint] = useState("");
+
   // Store settings form fields
   const [stName, setStName] = useState("");
   const [stCategory, setStCategory] = useState("");
@@ -671,6 +677,8 @@ export default function MerchantPanel({
   useEffect(() => {
     if (!activeStore) return;
     setSelectedStoreId(activeStore.id);
+    setDeliveryMode(activeStore.deliveryMode ?? "SIMULATED");
+    setPickupPoint(activeStore.pickupPoint ?? "");
     setStName(activeStore.name);
     setStCategory(activeStore.category);
     setStDesc(activeStore.description);
@@ -1061,6 +1069,7 @@ export default function MerchantPanel({
                     ? order.fulfillmentState
                     : order.paymentState;
                 const isMerchantMode =
+                  order.deliveryMode === "RIDER" ||
                   activeStore.fulfillmentMode === "MERCHANT";
                 return (
                   <article className="merchant-order-row" key={order.id}>
@@ -1069,7 +1078,9 @@ export default function MerchantPanel({
                         <span
                           className={`merchant-badge ${order.paymentState === "PAID" ? "open" : "closed"}`}
                         >
-                          {ORDER_STATE_LABEL[stateKey] ?? stateKey}
+                          {deliveryLabel(order) ??
+                            ORDER_STATE_LABEL[stateKey] ??
+                            stateKey}
                         </span>
                         <span className="merchant-order-id">
                           #{order.id.slice(0, 8)}
@@ -1081,6 +1092,80 @@ export default function MerchantPanel({
                             : ""}
                         </span>
                       </div>
+                      {order.deliverySummary?.readyAt && (
+                        <p className="merchant-order-time">
+                          {order.deliverySummary.status === "OPEN"
+                            ? "等待领取 " +
+                              Math.max(
+                                0,
+                                Math.floor(
+                                  (Date.now() -
+                                    Date.parse(order.deliverySummary.readyAt)) /
+                                    60000,
+                                ),
+                              ) +
+                              " 分钟"
+                            : "出餐 " +
+                              timestamp(order.deliverySummary.readyAt)}
+                          {order.deliverySummary.claimedAt &&
+                            " · 领取 " +
+                              timestamp(order.deliverySummary.claimedAt)}
+                          {order.deliverySummary.pickedUpAt &&
+                            " · 取餐 " +
+                              timestamp(order.deliverySummary.pickedUpAt)}
+                          {order.deliverySummary.deliveredAt &&
+                            " · 送达 " +
+                              timestamp(order.deliverySummary.deliveredAt)}
+                        </p>
+                      )}
+                      {order.deliveryTaskId && (
+                        <details>
+                          <summary>
+                            交接编号 · {order.deliveryTaskId.slice(0, 8)}
+                          </summary>
+                          <code>{order.deliveryTaskId}</code>
+                        </details>
+                      )}
+                      {order.deliveryIssue && (
+                        <form
+                          className="merchant-form-panel"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const note = String(
+                              new FormData(e.currentTarget).get("note") ?? "",
+                            ).trim();
+                            if (!note) return;
+                            void mutate(async () => {
+                              await api(
+                                `/merchant/stores/${activeStoreId}/orders/${order.id}/delivery-issues/${order.deliveryTaskId}/resolve`,
+                                {
+                                  method: "POST",
+                                  headers: {
+                                    "Idempotency-Key": crypto.randomUUID(),
+                                  },
+                                  body: JSON.stringify({
+                                    expectedVersion:
+                                      order.deliverySummary?.version,
+                                    note,
+                                  }),
+                                },
+                              );
+                            }, "配送异常已处理");
+                          }}
+                        >
+                          <strong>骑手上报 · {order.deliveryIssue}</strong>
+                          <label>
+                            处理结果
+                            <input name="note" required maxLength={200} />
+                          </label>
+                          <button
+                            disabled={busy}
+                            className="merchant-btn-secondary"
+                          >
+                            确认恢复配送
+                          </button>
+                        </form>
+                      )}
                       <div className="merchant-order-items">
                         {order.snapshot.items.map((item) => (
                           <div className="merchant-order-item" key={item.skuId}>
@@ -1170,12 +1255,16 @@ export default function MerchantPanel({
                                     { method: "POST" },
                                   );
                                 },
-                                `已出餐并通知模拟骑手取餐 #${order.id.slice(0, 8)}`,
+                                order.deliveryMode === "RIDER"
+                                  ? "已出餐，等待骑手领取"
+                                  : `已出餐并通知模拟骑手取餐 #${order.id.slice(0, 8)}`,
                               )
                             }
                           >
                             <Truck size={15} />
-                            出餐交配送
+                            {order.deliveryMode === "RIDER"
+                              ? "已出餐，等待骑手"
+                              : "出餐交配送"}
                           </button>
                         )}
                     </div>
@@ -1424,6 +1513,60 @@ export default function MerchantPanel({
           aria-labelledby="merchant-tab-settings"
           className="merchant-panel-box"
         >
+          <form
+            className="merchant-form-panel"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void mutate(async () => {
+                await api(
+                  `/merchant/stores/${activeStoreId}/delivery-settings`,
+                  {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                      expectedVersion: activeStore.version,
+                      deliveryMode,
+                      pickupPoint,
+                    }),
+                  },
+                );
+              }, "新订单配送设置已保存");
+            }}
+          >
+            <h3>新订单配送</h3>
+            <label>
+              配送方式
+              <select
+                value={deliveryMode}
+                onChange={(e) =>
+                  setDeliveryMode(e.target.value as "SIMULATED" | "RIDER")
+                }
+              >
+                <option value="SIMULATED">模拟配送</option>
+                <option
+                  value="RIDER"
+                  disabled={activeStore.fulfillmentMode !== "MERCHANT"}
+                >
+                  骑手领取配送
+                </option>
+              </select>
+            </label>
+            {activeStore.fulfillmentMode !== "MERCHANT" && (
+              <small>启用骑手配送前，请先保存“商家接单”模式。</small>
+            )}
+            <label>
+              门店取餐点
+              <input
+                value={pickupPoint}
+                maxLength={200}
+                required={deliveryMode === "RIDER"}
+                placeholder="例如：东门一楼 3 号取餐窗"
+                onChange={(e) => setPickupPoint(e.target.value)}
+              />
+            </label>
+            <button disabled={busy} className="merchant-btn-primary">
+              保存配送设置
+            </button>
+          </form>
           <form
             className="merchant-form-panel"
             aria-labelledby="store-settings-heading"

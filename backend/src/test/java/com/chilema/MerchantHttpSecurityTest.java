@@ -20,7 +20,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(controllers = {MerchantController.class})
+@WebMvcTest(controllers = {MerchantController.class, RiderController.class})
 @Import({SecurityConfig.class, ApiErrors.class, MerchantHttpSecurityTest.SecurityEnabled.class})
 class MerchantHttpSecurityTest {
   @TestConfiguration
@@ -31,6 +31,41 @@ class MerchantHttpSecurityTest {
   @MockitoBean Db db;
   @MockitoBean MerchantService merchant;
   @MockitoBean ProductSpecifications specifications;
+  @MockitoBean DeliveryService delivery;
+  @MockitoBean RequestLimiter limiter;
+  @MockitoBean SessionService sessions;
+
+  @Test
+  void riderCapabilitiesAreIndependentFromMerchantRolesAndMutationsRequireCsrf() throws Exception {
+    String current = "/api/v1/rider/tasks/current";
+    mvc.perform(get(current)).andExpect(status().isUnauthorized());
+    var cookie = new Cookie("CHILEMA_SESSION", "rider-session");
+    when(db.sessionUser(hash("rider-session")))
+        .thenReturn(
+            map("id", 42, "username", "deliver", "display_name", "配送员", "role", "CONSUMER"));
+    mvc.perform(get(current).cookie(cookie)).andExpect(status().isForbidden());
+
+    when(db.isRider(42)).thenReturn(true);
+    when(delivery.current(42)).thenReturn(map("task", null));
+    mvc.perform(get(current).cookie(cookie)).andExpect(status().isOk());
+    mvc.perform(get("/api/v1/merchant/stores").cookie(cookie)).andExpect(status().isForbidden());
+    var availability = "/api/v1/rider/me/availability";
+    var body = "{\"acceptingTasks\":true}";
+    mvc.perform(
+            patch(availability)
+                .cookie(cookie)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            patch(availability)
+                .cookie(cookie)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isOk());
+    verify(delivery).availability(42, true);
+  }
 
   @Test
   void merchantEndpointsRejectAnonymousAndConsumers() throws Exception {

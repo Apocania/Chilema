@@ -45,7 +45,14 @@ public class LabController {
           Map.entry("skus", "*"),
           Map.entry("stores", "*"),
           Map.entry("merchant_stores", "*"),
-          Map.entry("merchant_audit_logs", "*"));
+          Map.entry("merchant_audit_logs", "*"),
+          Map.entry("rider_profiles", "user_id,accepting_tasks,created_at"),
+          Map.entry(
+              "delivery_tasks",
+              "id,order_id,rider_id,status,version,created_at,claimed_at,picked_up_at,delivered_at"),
+          Map.entry(
+              "delivery_task_events",
+              "task_id,task_version,actor_id,action,from_status,to_status,created_at"));
 
   public LabController(
       JdbcTemplate jdbc,
@@ -95,6 +102,13 @@ public class LabController {
         counts,
         "tables",
         TABLES.keySet().stream().sorted().toList(),
+        "delivery",
+        clean(
+            jdbc.queryForMap(
+                "SELECT COUNT(IF(status='OPEN',1,NULL))"
+                    + " waiting,COALESCE(MAX(IF(status='OPEN',TIMESTAMPDIFF(SECOND,created_at,UTC_TIMESTAMP()),NULL)),0)"
+                    + " longest_wait_seconds,COUNT(IF(status IN ('ASSIGNED','PICKED_UP'),1,NULL))"
+                    + " active,COUNT(issue_note) open_issues FROM delivery_tasks")),
         "heapUsed",
         runtime.totalMemory() - runtime.freeMemory(),
         "heapMax",
@@ -319,6 +333,15 @@ public class LabController {
                 "SELECT"
                     + " id,user_id,payment_state,fulfillment_state,total_amount,expires_at,created_at,next_run_at"
                     + " FROM orders WHERE store_id=? ORDER BY created_at DESC LIMIT 100",
+                n(f, "store_id"))),
+        "deliveries",
+        clean(
+            jdbc.queryForList(
+                "SELECT t.order_id,t.id"
+                    + " task_id,t.status,t.version,e.task_version,e.action,e.created_at FROM"
+                    + " delivery_tasks t JOIN orders o ON o.id=t.order_id JOIN delivery_task_events"
+                    + " e ON e.task_id=t.id WHERE o.store_id=? ORDER BY e.created_at"
+                    + " DESC,t.id,e.task_version DESC LIMIT 100",
                 n(f, "store_id"))),
         "inventory",
         clean(jdbc.queryForList("SELECT * FROM inventory WHERE sku_id=?", sku)),

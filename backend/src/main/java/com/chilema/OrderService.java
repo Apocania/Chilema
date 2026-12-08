@@ -67,6 +67,11 @@ public class OrderService {
         "PRICE_CHANGED",
         "餐品或费用已变化，请重新获取报价");
     Long coupon = quote.get("coupon_id") == null ? null : n(quote, "coupon_id");
+    var store = db.checkoutStore(n(quote, "store_id"));
+    require(
+        store != null && n(store, "version") == n(snapshot, "storeVersion"),
+        "PRICE_CHANGED",
+        "门店设置已变化，请重新核价");
     String orderId = id();
     long total = n(fees(snapshot), "total");
     db.order(
@@ -85,6 +90,10 @@ public class OrderService {
             json.write(snapshot),
             "couponId",
             coupon,
+            "deliveryMode",
+            s(store, "delivery_mode"),
+            "pickupPoint",
+            "RIDER".equals(store.get("delivery_mode")) ? store.get("pickup_point") : null,
             "ttl",
             ttl));
     for (var line : json.items(snapshot)) {
@@ -245,6 +254,28 @@ public class OrderService {
         n(row, "store_id"),
         "paymentState",
         s(row, "payment_state"),
+        "deliveryMode",
+        row.getOrDefault("delivery_mode", "SIMULATED"),
+        "deliverySummary",
+        row.get("task_id") == null
+            ? null
+            : map(
+                "status",
+                s(row, "task_status"),
+                "version",
+                n(row, "task_version"),
+                "updatedAt",
+                iso(row, "task_updated"),
+                "readyAt",
+                iso(row, "task_ready"),
+                "claimedAt",
+                iso(row, "task_claimed"),
+                "pickedUpAt",
+                iso(row, "task_picked_up"),
+                "deliveredAt",
+                iso(row, "task_delivered"),
+                "hasIssue",
+                row.get("issue_note") != null),
         "fulfillmentState",
         s(row, "fulfillment_state"),
         "total",

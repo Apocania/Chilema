@@ -32,6 +32,7 @@ public class FulfillmentService implements FulfillmentPort {
     var order = db.lockOrder(orderId);
     if (db.receipt("simulated-fulfillment", eventId) > 0) return;
     if (order != null
+        && !"RIDER".equals(order.get("delivery_mode"))
         && "order.paid".equals(s(event, "type"))
         && "PAID".equals(s(order, "payment_state"))
         && "NOT_STARTED".equals(s(order, "fulfillment_state"))
@@ -48,6 +49,7 @@ public class FulfillmentService implements FulfillmentPort {
   public void advance(String id) {
     var order = db.lockOrder(id);
     if (order == null
+        || "RIDER".equals(order.get("delivery_mode"))
         || !"PAID".equals(s(order, "payment_state"))
         || time(order, "next_run_at") == null
         || time(order, "next_run_at").isAfter(db.now())) return;
@@ -108,6 +110,14 @@ public class FulfillmentService implements FulfillmentPort {
     transition(id, "PREPARING", "DELIVERING", "商家已出餐，模拟骑手取餐配送中", stepDelay);
   }
 
+  @Transactional(rollbackFor = Exception.class)
+  public void readyForRider(String orderId, long merchantId) {
+    transition(orderId, "PREPARING", "READY_FOR_PICKUP", "门店已出餐，等待骑手领取", -1);
+    String task = id();
+    db.createDeliveryTask(task, orderId);
+    db.deliveryEvent(task, 1, merchantId, "DISPATCH", null, "OPEN", null);
+  }
+
   public int defaultAcceptanceDelay() {
     return acceptanceDelay;
   }
@@ -116,6 +126,10 @@ public class FulfillmentService implements FulfillmentPort {
       String id, String expected, String next, String customDescription, int delayOverride) {
     var order = db.lockOrder(id);
     if (order == null) throw new ApiException(404, "ORDER_NOT_FOUND", "订单不存在");
+    ApiException.require(
+        delayOverride == -1 || !"RIDER".equals(order.get("delivery_mode")),
+        "RIDER_FULFILLMENT",
+        "该订单由商家和骑手交接");
     if (next.equals(s(order, "fulfillment_state"))) return;
     ApiException.require(
         "PAID".equals(s(order, "payment_state")) && expected.equals(s(order, "fulfillment_state")),

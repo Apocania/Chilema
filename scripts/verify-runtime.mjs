@@ -358,14 +358,16 @@ try {
       (await api(`/api/v1/orders/${pending.id}`)).paymentState,
       "PAID",
     );
-    await until(
-      async () =>
-        (await api(`/api/v1/orders/${pending.id}`)).fulfillmentState ===
-        "COMPLETED",
-      150000,
+    const waiting = await api(`/api/v1/orders/${pending.id}`);
+    assert.equal(waiting.fulfillmentState, "NOT_STARTED");
+    assert.equal(waiting.deliveryMode, "RIDER");
+    assert.equal(waiting.deliverySummary, null);
+    assert.equal(
+      sql(`SELECT next_run_at IS NULL FROM orders WHERE id='${pending.id}'`),
+      "1",
     );
     check(
-      "all-service restart preserves session, wallet, ledger and resumes fulfillment",
+      "all-service restart preserves session, wallet, ledger and the pending merchant handoff",
     );
     check(
       "API address change recovers through Nginx without restarting web",

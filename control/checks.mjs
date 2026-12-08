@@ -86,6 +86,7 @@ export async function startChecks(jobs, kind) {
             ),
             "test",
             "checkout.spec.ts",
+            "rider.spec.ts",
           ],
           {
             name: "browser-tests",

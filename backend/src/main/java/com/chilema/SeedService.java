@@ -36,11 +36,11 @@ public class SeedService {
       long id = n(db.userByName(name), "id");
       resources.initialize(id);
     }
-    seedMerchant("merchant1", "一碗好饭店长", 1L);
-    seedMerchant("merchant2", "青禾轻食店长", 2L);
+    seedMerchant("merchant1", "一碗好饭店长", 1L, 3L);
+    seedMerchant("merchant2", "青禾轻食店长", 2L, 4L);
   }
 
-  private void seedMerchant(String username, String displayName, long storeId) {
+  private void seedMerchant(String username, String displayName, long storeId, long additionalStoreId) {
     if (db.store(storeId) == null) return;
     var existing = db.userByName(username);
     long userId;
@@ -52,6 +52,8 @@ public class SeedService {
       userId = n(existing, "id");
     }
     db.bindMerchantStore(userId, storeId);
+    if (db.store(additionalStoreId) != null && !db.hasStoreMerchant(additionalStoreId))
+      db.bindMerchantStore(userId, additionalStoreId);
   }
 
   @Bean

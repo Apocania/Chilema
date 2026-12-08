@@ -72,6 +72,7 @@ public class OrderService {
         store != null && n(store, "version") == n(snapshot, "storeVersion"),
         "PRICE_CHANGED",
         "门店设置已变化，请重新核价");
+    boolean simulated = lab.simulatedDelivery(n(store, "id"), s(store, "delivery_mode"));
     String orderId = id();
     long total = n(fees(snapshot), "total");
     db.order(
@@ -91,9 +92,9 @@ public class OrderService {
             "couponId",
             coupon,
             "deliveryMode",
-            s(store, "delivery_mode"),
+            simulated ? "SIMULATED" : "RIDER",
             "pickupPoint",
-            "RIDER".equals(store.get("delivery_mode")) ? store.get("pickup_point") : null,
+            simulated ? null : store.get("pickup_point"),
             "ttl",
             ttl));
     for (var line : json.items(snapshot)) {
@@ -138,7 +139,7 @@ public class OrderService {
     if (previous != null) return previous;
     var order = owned(db.lockOrder(orderId), user);
     if ("PAID".equals(s(order, "payment_state")))
-      return save(user, "PAY_ORDER", key, payload, view(order));
+      return save(user, "PAY_ORDER", key, payload, view(db.orderById(orderId)));
     require("PENDING".equals(s(order, "payment_state")), "ORDER_NOT_PAYABLE", "订单当前不可支付");
     require(time(order, "expires_at").isAfter(db.now()), "ORDER_EXPIRED", "订单已到期，请重新下单");
     long amount = n(order, "total_amount");
@@ -255,7 +256,7 @@ public class OrderService {
         "paymentState",
         s(row, "payment_state"),
         "deliveryMode",
-        row.getOrDefault("delivery_mode", "SIMULATED"),
+        s(row, "delivery_mode"),
         "deliverySummary",
         row.get("task_id") == null
             ? null

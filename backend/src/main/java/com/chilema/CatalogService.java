@@ -52,7 +52,7 @@ public class CatalogService {
         "etaMinutes",
         n(row, "eta_minutes"),
         "fulfillmentMode",
-        row.get("fulfillment_mode") == null ? "SIMULATED" : s(row, "fulfillment_mode"));
+        s(row, "fulfillment_mode"));
   }
 
   private static final String MENU_CACHE_PREFIX = "chilema:menu:v3:";

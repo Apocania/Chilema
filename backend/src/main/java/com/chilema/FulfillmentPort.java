@@ -1,6 +1,6 @@
 package com.chilema;
 
-/** Shared state-transition boundary for the simulator and a future merchant/delivery adapter. */
+/** State transitions for the isolated lab fulfillment simulator. */
 public interface FulfillmentPort {
   void accept(String orderId);
 

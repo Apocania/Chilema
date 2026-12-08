@@ -4,8 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
-import { FaultRuntime, dir, sql } from "./fault-test-runtime.mjs";
+import {
+  FaultRuntime,
+  finishRiderTask,
+  dir,
+  sql,
+} from "./fault-test-runtime.mjs";
 import { until } from "../control/config.mjs";
+import { BusinessClient } from "../control/business-client.mjs";
 
 class DeliveryRuntime extends FaultRuntime {
   async modelReply(req, res) {
@@ -216,7 +222,21 @@ async function merchantLoop() {
   });
   assert.equal(refused.code, "CANNOT_CANCEL");
   await row.getByRole("button", { name: "开始备餐", exact: true }).click();
-  await row.getByRole("button", { name: "出餐交配送", exact: true }).click();
+  await row.getByRole("button", { name: "确认出餐", exact: true }).click();
+  const ready = (
+    await m.client.request(endpoint(f) + "/orders?status=ACTIVE")
+  ).find((o) => o.id === order.id);
+  assert.equal(ready.fulfillmentState, "READY_FOR_PICKUP");
+  const password = randomUUID();
+  const actor = await r.lab("/actor", { password });
+  const rider = new BusinessClient(actor, f.runId, m.client.base);
+  await rider.request("/me/rider-onboarding", {
+    method: "POST",
+    body: { currentPassword: password },
+    status: 201,
+  });
+  rider.csrf = null;
+  await finishRiderTask(rider.request.bind(rider), ready.deliveryTaskId);
   await until(
     async () =>
       (await f.client.request(`/orders/${order.id}`)).fulfillmentState ===
@@ -234,7 +254,7 @@ async function merchantLoop() {
     fullPage: true,
   });
   await page.context().close();
-  pass("真实商家页面接单→备餐→出餐→模拟送达，越权/越级/接单后退款被拒", {
+  pass("真实商家页面接单→备餐→出餐→骑手取送，越权/越级/接单后退款被拒", {
     orderId: order.id,
   });
 

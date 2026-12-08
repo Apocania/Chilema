@@ -4,7 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-import { FaultRuntime, sql, apiBase, webBase } from "./fault-test-runtime.mjs";
+import {
+  FaultRuntime,
+  finishRiderTask,
+  sql,
+  apiBase,
+  webBase,
+} from "./fault-test-runtime.mjs";
 import { root, until } from "../control/config.mjs";
 import { BusinessClient } from "../control/business-client.mjs";
 
@@ -272,6 +278,7 @@ try {
   for (const store of [store1, store2]) {
     assert.equal(store.open, false);
     assert.equal(store.fulfillmentMode, "MERCHANT");
+    assert.equal(store.deliveryMode, "RIDER");
     assert.equal(store.deliveryFee, 300);
     assert.equal(store.packagingFee, 200);
   }
@@ -362,7 +369,20 @@ try {
     .filter({ hasText: order.id.slice(0, 8) });
   await row.getByRole("button", { name: "确认接单", exact: true }).click();
   await row.getByRole("button", { name: "开始备餐", exact: true }).click();
-  await row.getByRole("button", { name: "出餐交配送", exact: true }).click();
+  await row.getByRole("button", { name: "确认出餐", exact: true }).click();
+  const ready = (
+    await api(m1, `/merchant/stores/${store1.id}/orders?status=ACTIVE`)
+  ).find((o) => o.id === order.id);
+  assert.equal(ready.fulfillmentState, "READY_FOR_PICKUP");
+  await api(b, "/me/rider-onboarding", {
+    method: "POST",
+    body: { currentPassword: password },
+    status: 201,
+  });
+  await finishRiderTask(
+    (path, options) => api(b, path, options),
+    ready.deliveryTaskId,
+  );
   await until(
     async () =>
       (await api(a, `/orders/${order.id}`)).fulfillmentState === "COMPLETED",
@@ -373,7 +393,7 @@ try {
     fullPage: true,
   });
   assert.equal((await api(a, "/wallet")).balance, 50000 - order.total);
-  pass("新注册消费者下单付款，新注册商家页面接单→备餐→出餐→模拟送达", {
+  pass("新注册消费者下单付款，新注册商家页面接单→备餐→出餐→骑手取送", {
     orderId: order.id,
   });
 

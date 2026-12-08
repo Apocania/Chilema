@@ -132,8 +132,7 @@ test("移动与桌面首页没有横向溢出，关闭的商品无法加购", as
   expect(overflow).toBe(false);
 });
 
-test("真实 MQ：付款后自动推进到模拟送达", async ({ page }) => {
-  test.setTimeout(150000);
+test("内置面馆付款后等待商家接单，可在接单前退款", async ({ page }) => {
   await page.goto("/");
   await page
     .getByRole("button", { name: "登录 / 开始点餐", exact: true })
@@ -163,8 +162,8 @@ test("真实 MQ：付款后自动推进到模拟送达", async ({ page }) => {
     .click();
   const order = page.getByRole("dialog", { name: "订单详情" });
   await order.getByRole("button", { name: /钱包支付/ }).click();
-  await expect(order.getByText("已送达", { exact: true })).toBeVisible({
-    timeout: 120000,
-  });
-  await expect(order.locator(".timeline")).toContainText("订单已模拟送达");
+  await expect(order.locator(".status")).toHaveText("等待店铺接单");
+  await expect(order).toContainText("由门店出餐，骑手交接配送");
+  await order.getByRole("button", { name: "取消订单并退款" }).click();
+  await expect(order.locator(".status")).toHaveText("已退款");
 });

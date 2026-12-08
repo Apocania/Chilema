@@ -81,6 +81,7 @@ const fulfillment: Record<string, string> = {
   NOT_STARTED: "等待店铺接单",
   ACCEPTED: "已接单",
   PREPARING: "正在备餐",
+  READY_FOR_PICKUP: "已出餐，等待骑手",
   DELIVERING: "配送途中",
   COMPLETED: "已送达",
 };

@@ -84,7 +84,8 @@ const ORDER_STATE_LABEL: Record<string, string> = {
   NOT_STARTED: "待接单",
   ACCEPTED: "已接单",
   PREPARING: "备餐中",
-  DELIVERING: "配送中（模拟骑手）",
+  READY_FOR_PICKUP: "已出餐，等待骑手",
+  DELIVERING: "配送中",
   COMPLETED: "已送达",
   CLOSED: "超时/已关闭",
   REFUNDED: "买家已取消退款",
@@ -639,9 +640,6 @@ export default function MerchantPanel({
   const [npPriceYuan, setNpPriceYuan] = useState("22");
   const [npOnHand, setNpOnHand] = useState("30");
 
-  const [deliveryMode, setDeliveryMode] = useState<"SIMULATED" | "RIDER">(
-    "SIMULATED",
-  );
   const [pickupPoint, setPickupPoint] = useState("");
 
   // Store settings form fields
@@ -649,7 +647,6 @@ export default function MerchantPanel({
   const [stCategory, setStCategory] = useState("");
   const [stDesc, setStDesc] = useState("");
   const [stOpen, setStOpen] = useState(true);
-  const [stMode, setStMode] = useState<"SIMULATED" | "MERCHANT">("SIMULATED");
   const [stDeliveryYuan, setStDeliveryYuan] = useState("0");
   const [stPackagingYuan, setStPackagingYuan] = useState("0");
   const [stMinSpendYuan, setStMinSpendYuan] = useState("0");
@@ -677,25 +674,18 @@ export default function MerchantPanel({
   useEffect(() => {
     if (!activeStore) return;
     setSelectedStoreId(activeStore.id);
-    setDeliveryMode(activeStore.deliveryMode ?? "SIMULATED");
     setPickupPoint(activeStore.pickupPoint ?? "");
     setStName(activeStore.name);
     setStCategory(activeStore.category);
     setStDesc(activeStore.description);
     setStOpen(activeStore.open);
-    setStMode(activeStore.fulfillmentMode);
     setStDeliveryYuan(fenToYuanInput(activeStore.deliveryFee));
     setStPackagingYuan(fenToYuanInput(activeStore.packagingFee));
     setStMinSpendYuan(fenToYuanInput(activeStore.minSpend));
     setStThresholdYuan(fenToYuanInput(activeStore.discountThreshold));
     setStDiscountYuan(fenToYuanInput(activeStore.discountAmount));
     setStEta(String(activeStore.etaMinutes));
-  }, [
-    activeStore?.id,
-    activeStore?.version,
-    activeStore?.open,
-    activeStore?.fulfillmentMode,
-  ]);
+  }, [activeStore?.id, activeStore?.version, activeStore?.open]);
 
   const ordersQuery = useQuery({
     queryKey: ["merchant-orders", user.id, activeStoreId, orderFilter],
@@ -744,27 +734,29 @@ export default function MerchantPanel({
     }
   };
 
-  const quickToggleStore = (patch: Partial<MerchantStore>, message: string) => {
+  const toggleStoreOpen = () => {
     if (!activeStore) return;
-    void mutate(async () => {
-      await api(`/merchant/stores/${activeStore.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: patch.name ?? activeStore.name,
-          category: patch.category ?? activeStore.category,
-          description: patch.description ?? activeStore.description,
-          open: patch.open ?? activeStore.open,
-          deliveryFee: patch.deliveryFee ?? activeStore.deliveryFee,
-          packagingFee: patch.packagingFee ?? activeStore.packagingFee,
-          minSpend: patch.minSpend ?? activeStore.minSpend,
-          discountThreshold:
-            patch.discountThreshold ?? activeStore.discountThreshold,
-          discountAmount: patch.discountAmount ?? activeStore.discountAmount,
-          etaMinutes: patch.etaMinutes ?? activeStore.etaMinutes,
-          fulfillmentMode: patch.fulfillmentMode ?? activeStore.fulfillmentMode,
-        }),
-      });
-    }, message);
+    void mutate(
+      async () => {
+        await api(`/merchant/stores/${activeStore.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: activeStore.name,
+            category: activeStore.category,
+            description: activeStore.description,
+            open: !activeStore.open,
+            deliveryFee: activeStore.deliveryFee,
+            packagingFee: activeStore.packagingFee,
+            minSpend: activeStore.minSpend,
+            discountThreshold: activeStore.discountThreshold,
+            discountAmount: activeStore.discountAmount,
+            etaMinutes: activeStore.etaMinutes,
+            fulfillmentMode: "MERCHANT",
+          }),
+        });
+      },
+      activeStore.open ? "店铺已设为休息中" : "店铺已恢复营业",
+    );
   };
 
   const filteredProducts = useMemo(() => {
@@ -850,13 +842,6 @@ export default function MerchantPanel({
               >
                 {activeStore.open ? "营业中" : "已打烊"}
               </span>
-              <span
-                className={`merchant-badge ${activeStore.fulfillmentMode === "MERCHANT" ? "mode-merchant" : "mode-sim"}`}
-              >
-                {activeStore.fulfillmentMode === "MERCHANT"
-                  ? "商家手动接单"
-                  : "模拟自动履约"}
-              </span>
             </div>
             <div className="merchant-meta-line">
               <span>{activeStore.category}</span>
@@ -872,37 +857,10 @@ export default function MerchantPanel({
             type="button"
             className="merchant-btn-secondary"
             disabled={busy}
-            onClick={() =>
-              quickToggleStore(
-                { open: !activeStore.open },
-                activeStore.open ? "店铺已设为休息中" : "店铺已恢复营业",
-              )
-            }
+            onClick={toggleStoreOpen}
           >
             <StoreIcon size={15} />
             {activeStore.open ? "暂停营业" : "恢复营业"}
-          </button>
-          <button
-            type="button"
-            className="merchant-btn-secondary"
-            disabled={busy}
-            onClick={() => {
-              const nextMode =
-                activeStore.fulfillmentMode === "MERCHANT"
-                  ? "SIMULATED"
-                  : "MERCHANT";
-              quickToggleStore(
-                { fulfillmentMode: nextMode },
-                nextMode === "MERCHANT"
-                  ? "已切换为商家手动接单模式"
-                  : "已切回模拟自动履约模式",
-              );
-            }}
-          >
-            <ChefHat size={15} />
-            {activeStore.fulfillmentMode === "MERCHANT"
-              ? "切回模拟履约"
-              : "启用商家接单"}
           </button>
         </div>
       </section>
@@ -997,31 +955,6 @@ export default function MerchantPanel({
           aria-labelledby="merchant-tab-orders"
           className="merchant-panel-box"
         >
-          {activeStore.fulfillmentMode === "SIMULATED" && (
-            <div className="merchant-banner">
-              <div className="merchant-banner-copy">
-                <CircleAlert size={16} />
-                <span>
-                  当前处于<strong>模拟自动履约</strong>
-                  ，新支付订单会由后台模拟任务自动推进；切为“商家接单”后由本工作台手动接单、备餐与出餐。
-                </span>
-              </div>
-              <button
-                type="button"
-                className="merchant-btn-primary"
-                disabled={busy}
-                onClick={() =>
-                  quickToggleStore(
-                    { fulfillmentMode: "MERCHANT" },
-                    "已切换为商家手动接单模式",
-                  )
-                }
-              >
-                切至商家接单模式
-              </button>
-            </div>
-          )}
-
           <div className="merchant-toolbar">
             <div
               className="merchant-filters"
@@ -1068,9 +1001,6 @@ export default function MerchantPanel({
                   order.paymentState === "PAID"
                     ? order.fulfillmentState
                     : order.paymentState;
-                const isMerchantMode =
-                  order.deliveryMode === "RIDER" ||
-                  activeStore.fulfillmentMode === "MERCHANT";
                 return (
                   <article className="merchant-order-row" key={order.id}>
                     <div>
@@ -1197,12 +1127,7 @@ export default function MerchantPanel({
                           <button
                             type="button"
                             className="merchant-btn-primary"
-                            disabled={busy || !isMerchantMode}
-                            title={
-                              isMerchantMode
-                                ? "确认接单"
-                                : "请先切为商家接单模式"
-                            }
+                            disabled={busy || order.deliveryMode !== "RIDER"}
                             onClick={() =>
                               void mutate(
                                 async () => {
@@ -1224,7 +1149,7 @@ export default function MerchantPanel({
                           <button
                             type="button"
                             className="merchant-btn-primary"
-                            disabled={busy || !isMerchantMode}
+                            disabled={busy || order.deliveryMode !== "RIDER"}
                             onClick={() =>
                               void mutate(
                                 async () => {
@@ -1246,25 +1171,18 @@ export default function MerchantPanel({
                           <button
                             type="button"
                             className="merchant-btn-primary"
-                            disabled={busy || !isMerchantMode}
+                            disabled={busy || order.deliveryMode !== "RIDER"}
                             onClick={() =>
-                              void mutate(
-                                async () => {
-                                  await api(
-                                    `/merchant/stores/${activeStore.id}/orders/${order.id}/dispatch`,
-                                    { method: "POST" },
-                                  );
-                                },
-                                order.deliveryMode === "RIDER"
-                                  ? "已出餐，等待骑手领取"
-                                  : `已出餐并通知模拟骑手取餐 #${order.id.slice(0, 8)}`,
-                              )
+                              void mutate(async () => {
+                                await api(
+                                  `/merchant/stores/${activeStore.id}/orders/${order.id}/dispatch`,
+                                  { method: "POST" },
+                                );
+                              }, "已出餐，等待骑手领取")
                             }
                           >
                             <Truck size={15} />
-                            {order.deliveryMode === "RIDER"
-                              ? "已出餐，等待骑手"
-                              : "出餐交配送"}
+                            确认出餐
                           </button>
                         )}
                     </div>
@@ -1524,7 +1442,7 @@ export default function MerchantPanel({
                     method: "PATCH",
                     body: JSON.stringify({
                       expectedVersion: activeStore.version,
-                      deliveryMode,
+                      deliveryMode: "RIDER",
                       pickupPoint,
                     }),
                   },
@@ -1532,33 +1450,13 @@ export default function MerchantPanel({
               }, "新订单配送设置已保存");
             }}
           >
-            <h3>新订单配送</h3>
-            <label>
-              配送方式
-              <select
-                value={deliveryMode}
-                onChange={(e) =>
-                  setDeliveryMode(e.target.value as "SIMULATED" | "RIDER")
-                }
-              >
-                <option value="SIMULATED">模拟配送</option>
-                <option
-                  value="RIDER"
-                  disabled={activeStore.fulfillmentMode !== "MERCHANT"}
-                >
-                  骑手领取配送
-                </option>
-              </select>
-            </label>
-            {activeStore.fulfillmentMode !== "MERCHANT" && (
-              <small>启用骑手配送前，请先保存“商家接单”模式。</small>
-            )}
+            <h3>骑手取餐</h3>
             <label>
               门店取餐点
               <input
                 value={pickupPoint}
                 maxLength={200}
-                required={deliveryMode === "RIDER"}
+                required
                 placeholder="例如：东门一楼 3 号取餐窗"
                 onChange={(e) => setPickupPoint(e.target.value)}
               />
@@ -1610,13 +1508,13 @@ export default function MerchantPanel({
                     discountThreshold,
                     discountAmount,
                     etaMinutes,
-                    fulfillmentMode: stMode,
+                    fulfillmentMode: "MERCHANT",
                   }),
                 });
               }, "店铺设置已保存并刷新菜单缓存");
             }}
           >
-            <h2 id="store-settings-heading">店铺参数与履约设置</h2>
+            <h2 id="store-settings-heading">店铺参数</h2>
             <div className="merchant-form-grid">
               <div className="merchant-field">
                 <label htmlFor="st-name">店铺名称</label>
@@ -1718,29 +1616,6 @@ export default function MerchantPanel({
                       onChange={() => setStOpen(false)}
                     />
                     休息中
-                  </label>
-                </div>
-              </div>
-              <div className="merchant-field">
-                <label>履约推进方式</label>
-                <div className="merchant-radio-row">
-                  <label className="merchant-radio-label">
-                    <input
-                      type="radio"
-                      name="store-mode"
-                      checked={stMode === "SIMULATED"}
-                      onChange={() => setStMode("SIMULATED")}
-                    />
-                    模拟自动履约
-                  </label>
-                  <label className="merchant-radio-label">
-                    <input
-                      type="radio"
-                      name="store-mode"
-                      checked={stMode === "MERCHANT"}
-                      onChange={() => setStMode("MERCHANT")}
-                    />
-                    商家手动接单
                   </label>
                 </div>
               </div>

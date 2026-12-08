@@ -15,6 +15,16 @@ public class LabHooks {
     this.enabled = enabled;
   }
 
+  public boolean simulatedDelivery(long storeId, String deliveryMode) {
+    return enabled
+        && "SIMULATED".equals(deliveryMode)
+        && Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM lab_fixtures WHERE store_id=?)",
+                Boolean.class,
+                storeId));
+  }
+
   private boolean take(long user, String kind) {
     return enabled
         && jdbc.update(

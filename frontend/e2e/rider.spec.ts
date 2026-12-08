@@ -86,16 +86,6 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
     await merchant
       .getByRole("button", { name: "商家工作台", exact: true })
       .click();
-    await merchant.getByRole("tab", { name: "店铺设置与审计" }).click();
-    await merchant
-      .getByRole("combobox", { name: "配送方式", exact: true })
-      .selectOption("RIDER");
-    await merchant.getByLabel("门店取餐点").fill("东门三号窗");
-    await merchant.getByRole("button", { name: "保存配送设置" }).click();
-    await expect(
-      merchant.getByText("新订单配送设置已保存", { exact: true }),
-    ).toBeVisible();
-
     await write(buyer.request, "POST", "/auth/registrations", {
       username: "buyer_" + suffix,
       displayName: "验收买家",
@@ -128,6 +118,7 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
     await customer.locator(".order-row").filter({ hasText: storeName }).click();
     const detail = customer.getByRole("dialog", { name: "订单详情" });
 
+    await expect(detail.locator(".status")).toHaveText("等待店铺接单");
     await merchant.getByRole("tab", { name: "订单处理" }).click();
     await merchant
       .getByRole("button", { name: "确认接单", exact: true })
@@ -136,7 +127,7 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
       .getByRole("button", { name: "开始备餐", exact: true })
       .click();
     await merchant
-      .getByRole("button", { name: "已出餐，等待骑手", exact: true })
+      .getByRole("button", { name: "确认出餐", exact: true })
       .click();
     await expect(merchant.getByText(/交接编号/)).toBeVisible();
     await expect(detail).toContainText("已出餐，等待骑手", { timeout: 12000 });
@@ -164,6 +155,10 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
     await expect(
       page.getByRole("heading", { name: "前往门店取餐" }),
     ).toBeVisible();
+    await expect(detail.locator(".status")).toHaveText("骑手正在前往取餐", {
+      timeout: 12000,
+    });
+    await expect(page.getByRole("article")).toContainText("门店取餐柜台");
     await expect(page.getByRole("article")).toContainText("大杯 · 半糖");
     await expect(page.getByRole("article")).toContainText("分开装");
     expect(

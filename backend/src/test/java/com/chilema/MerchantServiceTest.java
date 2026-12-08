@@ -15,7 +15,6 @@ import tools.jackson.databind.json.JsonMapper;
 class MerchantServiceTest {
   private Db db;
   private CatalogService catalog;
-  private FulfillmentService fulfillment;
   private OrderService orders;
   private MerchantService service;
 
@@ -23,11 +22,10 @@ class MerchantServiceTest {
   void setup() {
     db = mock(Db.class);
     catalog = mock(CatalogService.class);
-    fulfillment = mock(FulfillmentService.class);
     orders = mock(OrderService.class);
     service =
         new MerchantService(
-            db, catalog, fulfillment, orders, new Json(JsonMapper.builder().build()));
+            db, catalog, orders, new Json(JsonMapper.builder().build()));
   }
 
   @Test
@@ -95,7 +93,7 @@ class MerchantServiceTest {
   }
 
   @Test
-  void storeFulfillmentModeSwitchesPauseOrResumeSimulatorAndRejectInvalidDiscount() {
+  void storeRejectsInvalidDiscountAndSimulatedFulfillment() {
     when(db.ownsStore(10L, 1L)).thenReturn(1);
     var badDiscount =
         new MerchantRequests.UpdateStore(
@@ -104,56 +102,30 @@ class MerchantServiceTest {
     assertEquals(400, err.status);
     assertEquals("INVALID_DISCOUNT", err.code);
 
-    var storeRow =
-        map(
-            "id", 1L,
-            "name", "一碗好饭",
-            "category", "家常菜",
-            "description", "描述",
-            "image", "rice",
-            "is_open", true,
-            "delivery_fee", 300L,
-            "packaging_fee", 200L,
-            "min_spend", 1500L,
-            "discount_threshold", 3500L,
-            "discount_amount", 500L,
-            "eta_minutes", 25,
-            "fulfillment_mode", "SIMULATED",
-            "version", 1L);
-    when(db.lockStore(1L)).thenReturn(storeRow);
-    when(db.store(1L)).thenReturn(storeRow);
-    when(catalog.storeView(any())).thenReturn(map("id", 1L, "fulfillmentMode", "MERCHANT"));
-
-    var switchToMerchant =
+    when(db.lockStore(1L)).thenReturn(map("id", 1L, "is_open", true));
+    var simulated =
         new MerchantRequests.UpdateStore(
-            "一碗好饭", "家常菜", "描述", true, 300, 200, 1500, 3500, 500, 25, "MERCHANT");
-    service.updateStore(10L, 1L, switchToMerchant);
-    verify(db, times(1)).pauseStoreAutoFulfillment(1L);
-    verify(catalog, times(1)).evictMenu(1L);
+            "一碗好饭", "家常菜", "描述", true, 300, 200, 1500, 3500, 500, 25, "SIMULATED");
+    var error = assertThrows(ApiException.class, () -> service.updateStore(10L, 1L, simulated));
+    assertEquals("INVALID_FULFILLMENT_MODE", error.code);
+    verify(db, never()).updateStore(any());
   }
 
   @Test
-  void merchantOrderActionsRequireMerchantModeAndDelegateToFulfillment() {
+  void merchantAcceptanceOnlyRecordsTheFirstSuccessfulTransition() {
     when(db.ownsStore(10L, 1L)).thenReturn(1);
-    when(db.lockOrder("order-1"))
-        .thenReturn(map("id", "order-1", "store_id", 1L, "payment_state", "PAID"));
-    when(db.storeFulfillmentMode(1L)).thenReturn("SIMULATED");
+    var order = map("id", "order-1", "store_id", 1L, "payment_state", "PAID",
+        "delivery_mode", "RIDER", "fulfillment_state", "NOT_STARTED");
+    when(db.lockOrder("order-1")).thenReturn(order);
+    when(db.orderById("order-1")).thenReturn(order);
+    when(orders.view(order)).thenReturn(map("id", "order-1", "fulfillmentState", "ACCEPTED"));
 
-    var blocked =
-        assertThrows(ApiException.class, () -> service.acceptOrder(10L, 1L, "order-1"));
-    assertEquals(409, blocked.status);
-    assertEquals("SIMULATED_FULFILLMENT_ACTIVE", blocked.code);
-    verifyNoInteractions(fulfillment);
-
-    when(db.storeFulfillmentMode(1L)).thenReturn("MERCHANT");
-    when(db.orderById("order-1")).thenReturn(map("id", "order-1", "store_id", 1L));
-    when(orders.view(any())).thenReturn(map("id", "order-1", "fulfillmentState", "ACCEPTED"));
-
-    var accepted = service.acceptOrder(10L, 1L, "order-1");
-    assertEquals("ACCEPTED", s(accepted, "fulfillmentState"));
-    verify(fulfillment, times(1)).merchantAccept("order-1");
-    verify(db, times(1))
-        .insertMerchantAudit(eq(10L), eq(1L), eq("ORDER_ACCEPT"), eq("ORDER"), eq("order-1"), any());
+    assertEquals("ACCEPTED", s(service.acceptOrder(10L, 1L, "order-1"), "fulfillmentState"));
+    order.put("fulfillment_state", "ACCEPTED");
+    service.acceptOrder(10L, 1L, "order-1");
+    verify(db).fulfillment("order-1", "ACCEPTED", -1);
+    verify(orders).event("order-1", "order.status_changed");
+    verify(db).insertMerchantAudit(eq(10L), eq(1L), eq("ORDER_ACCEPT"), eq("ORDER"), eq("order-1"), any());
   }
 
   @Test

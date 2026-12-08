@@ -351,7 +351,8 @@ public class AgentCardService {
                   "selection", sameProfile ? snapshot : null,
                   "orderId", card.get("orderId"),
                   "paymentState", order == null ? null : order.get("paymentState"),
-                  "fulfillmentState", order == null ? null : order.get("fulfillmentState"));
+                  "fulfillmentState", order == null ? null : order.get("fulfillmentState"),
+                  "deliverySummary", order == null ? null : order.get("deliverySummary"));
             })
         .toList();
   }

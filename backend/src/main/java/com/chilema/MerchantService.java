@@ -15,19 +15,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class MerchantService implements CatalogManagement {
   private final Db db;
   private final CatalogService catalog;
-  private final FulfillmentService fulfillment;
   private final OrderService orders;
   private final Json json;
 
   public MerchantService(
       Db db,
       CatalogService catalog,
-      FulfillmentService fulfillment,
       OrderService orders,
       Json json) {
     this.db = db;
     this.catalog = catalog;
-    this.fulfillment = fulfillment;
     this.orders = orders;
     this.json = json;
   }
@@ -40,7 +37,7 @@ public class MerchantService implements CatalogManagement {
       var stats = db.storeOrderStats(storeId);
       var view = new LinkedHashMap<>(catalog.storeView(row));
       view.put("version", n(row, "version"));
-      view.put("deliveryMode", row.getOrDefault("delivery_mode", "SIMULATED"));
+      view.put("deliveryMode", s(row, "delivery_mode"));
       view.put("pickupPoint", row.get("pickup_point"));
       view.put(
           "stats",
@@ -140,9 +137,8 @@ public class MerchantService implements CatalogManagement {
     if (before == null) throw new ApiException(404, "STORE_NOT_FOUND", "店铺不存在");
     if (request.open() && !bool(before, "is_open") && db.availableStoreSkus(storeId) == 0)
       throw new ApiException(409, "STORE_NOT_READY", "请先添加至少一款上架且有库存的餐品，再开启营业");
-    String prevMode =
-        before.get("fulfillment_mode") == null ? "SIMULATED" : s(before, "fulfillment_mode");
-    String nextMode = request.fulfillmentMode();
+    if (!"MERCHANT".equals(request.fulfillmentMode()))
+      throw new ApiException(400, "INVALID_FULFILLMENT_MODE", "门店订单由商家接单");
     db.updateStore(
         map(
             "id",
@@ -166,16 +162,7 @@ public class MerchantService implements CatalogManagement {
             "discountAmount",
             request.discountAmount(),
             "etaMinutes",
-            request.etaMinutes(),
-            "fulfillmentMode",
-            nextMode));
-    if (!prevMode.equals(nextMode)) {
-      if ("MERCHANT".equals(nextMode)) {
-        db.pauseStoreAutoFulfillment(storeId);
-      } else {
-        db.resumeStoreAutoFulfillment(storeId, fulfillment.defaultAcceptanceDelay());
-      }
-    }
+            request.etaMinutes()));
     db.insertMerchantAudit(
         userId,
         storeId,
@@ -183,9 +170,8 @@ public class MerchantService implements CatalogManagement {
         "STORE",
         String.valueOf(storeId),
         String.format(
-            "更新店铺设置：营业=%s，履约=%s，配送=%s，包装=%s，起送=%s",
+            "更新店铺设置：营业=%s，配送=%s，包装=%s，起送=%s",
             request.open() ? "营业中" : "休息中",
-            "MERCHANT".equals(nextMode) ? "商家接单" : "模拟履约",
             formatFen(request.deliveryFee()),
             formatFen(request.packagingFee()),
             formatFen(request.minSpend())));
@@ -499,24 +485,7 @@ public class MerchantService implements CatalogManagement {
   public List<Map<String, Object>> orders(long userId, long storeId, String status) {
     requireOwnedStore(userId, storeId);
     String filter = status == null || status.isBlank() ? "ALL" : status.toUpperCase(Locale.ROOT);
-    return db.storeOrders(storeId).stream()
-        .filter(
-            row -> {
-              String pay = s(row, "payment_state");
-              String ful = s(row, "fulfillment_state");
-              return switch (filter) {
-                case "PENDING_ACCEPT" -> "PAID".equals(pay) && "NOT_STARTED".equals(ful);
-                case "ACTIVE" ->
-                    "PAID".equals(pay)
-                        && ("ACCEPTED".equals(ful)
-                            || "PREPARING".equals(ful)
-                            || "READY_FOR_PICKUP".equals(ful)
-                            || "DELIVERING".equals(ful));
-                case "COMPLETED" ->
-                    "COMPLETED".equals(ful) || "CLOSED".equals(pay) || "REFUNDED".equals(pay);
-                default -> true;
-              };
-            })
+    return db.storeOrders(storeId, filter).stream()
         .map(
             row -> {
               var view = orders.view(row);
@@ -529,56 +498,61 @@ public class MerchantService implements CatalogManagement {
 
   @Transactional(rollbackFor = Exception.class)
   public Map<String, Object> acceptOrder(long userId, long storeId, String orderId) {
-    return advanceMerchantOrder(userId, storeId, orderId, "ACCEPT");
+    return advanceMerchantOrder(userId, storeId, orderId, MerchantStep.ACCEPT);
   }
 
   @Transactional(rollbackFor = Exception.class)
   public Map<String, Object> prepareOrder(long userId, long storeId, String orderId) {
-    return advanceMerchantOrder(userId, storeId, orderId, "PREPARE");
+    return advanceMerchantOrder(userId, storeId, orderId, MerchantStep.PREPARE);
   }
 
   @Transactional(rollbackFor = Exception.class)
   public Map<String, Object> dispatchOrder(long userId, long storeId, String orderId) {
-    return advanceMerchantOrder(userId, storeId, orderId, "DISPATCH");
+    return advanceMerchantOrder(userId, storeId, orderId, MerchantStep.DISPATCH);
+  }
+
+  private enum MerchantStep {
+    ACCEPT("NOT_STARTED", "ACCEPTED", "商家已接单，准备制作餐品"),
+    PREPARE("ACCEPTED", "PREPARING", "商家正在制作你的餐品"),
+    DISPATCH("PREPARING", "READY_FOR_PICKUP", "门店已出餐，等待骑手领取");
+
+    final String before, after, description;
+
+    MerchantStep(String before, String after, String description) {
+      this.before = before;
+      this.after = after;
+      this.description = description;
+    }
   }
 
   private Map<String, Object> advanceMerchantOrder(
-      long userId, long storeId, String orderId, String action) {
+      long userId, long storeId, String orderId, MerchantStep step) {
     requireOwnedStore(userId, storeId);
     var order = db.lockOrder(orderId);
     if (order == null || n(order, "store_id") != storeId)
       throw new ApiException(404, "ORDER_NOT_FOUND", "本店不存在该订单");
-    boolean rider = "RIDER".equals(order.get("delivery_mode"));
-    String mode = db.storeFulfillmentMode(storeId);
-    require(
-        rider || "MERCHANT".equals(mode),
-        "SIMULATED_FULFILLMENT_ACTIVE",
-        "当前店铺处于模拟履约模式，请先切换为“商家接单”后再手动处理订单");
-    switch (action) {
-      case "ACCEPT" -> fulfillment.merchantAccept(orderId);
-      case "PREPARE" -> fulfillment.merchantPrepare(orderId);
-      case "DISPATCH" -> {
-        if (rider) {
-          if (java.util.Set.of("READY_FOR_PICKUP", "DELIVERING", "COMPLETED")
-              .contains(s(order, "fulfillment_state"))) return orders.view(db.orderById(orderId));
-          fulfillment.readyForRider(orderId, userId);
-        } else fulfillment.merchantDispatch(orderId);
-      }
-      default -> throw new ApiException(400, "INVALID_ACTION", "不支持的订单操作");
+    require("RIDER".equals(order.get("delivery_mode")), "NOT_RIDER_ORDER", "该订单使用模拟配送");
+    require("PAID".equals(order.get("payment_state")), "FULFILLMENT_CONFLICT", "订单当前不可处理");
+    String current = s(order, "fulfillment_state");
+    if (step.after.equals(current)
+        || (step == MerchantStep.DISPATCH && Set.of("DELIVERING", "COMPLETED").contains(current)))
+      return orders.view(db.orderById(orderId));
+    require(step.before.equals(current), "FULFILLMENT_CONFLICT", "订单状态已经变化");
+    db.fulfillment(orderId, step.after, -1);
+    if (step == MerchantStep.DISPATCH) {
+      String task = id();
+      db.createDeliveryTask(task, orderId);
+      db.deliveryEvent(task, 1, userId, "DISPATCH", null, "OPEN", null);
     }
-    String label =
-        switch (action) {
-          case "ACCEPT" -> "接单";
-          case "PREPARE" -> "开始备餐";
-          default -> rider ? "已出餐，等待骑手领取" : "出餐并交由模拟骑手配送";
-        };
+    db.historyEvent(orderId, step.after, step.description);
+    orders.event(orderId, "order.status_changed");
     db.insertMerchantAudit(
         userId,
         storeId,
-        "ORDER_" + action,
+        "ORDER_" + step.name(),
         "ORDER",
         orderId,
-        "订单 " + orderId.substring(0, Math.min(8, orderId.length())) + "：" + label);
+        "订单 " + orderId.substring(0, Math.min(8, orderId.length())) + "：" + step.description);
     return orders.view(db.orderById(orderId));
   }
 
@@ -687,14 +661,9 @@ public class MerchantService implements CatalogManagement {
     var store = db.lockStore(storeId);
     require(n(store, "version") == version, "STORE_CHANGED", "门店已更新，请刷新后再试");
     point = point == null ? "" : point.strip();
-    if (!Set.of("SIMULATED", "RIDER").contains(mode) || point.length() > 200)
-      throw new ApiException(400, "INVALID_DELIVERY_SETTINGS", "请检查配送方式和取餐点");
-    require(
-        !"RIDER".equals(mode)
-            || ("MERCHANT".equals(store.get("fulfillment_mode")) && !point.isBlank()),
-        "PICKUP_POINT_REQUIRED",
-        "请使用商家接单模式并填写取餐点");
-    db.deliverySettings(storeId, mode, point.isEmpty() ? null : point);
+    if (!"RIDER".equals(mode) || point.isBlank() || point.length() > 200)
+      throw new ApiException(400, "INVALID_DELIVERY_SETTINGS", "请选择骑手配送并填写门店取餐点");
+    db.deliverySettings(storeId, point);
     db.insertMerchantAudit(
         user, storeId, "DELIVERY_SETTINGS", "STORE", Long.toString(storeId), "更新配送方式和取餐点");
     evictAfterCommit(storeId);

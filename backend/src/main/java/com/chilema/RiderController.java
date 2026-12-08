@@ -24,7 +24,7 @@ public class RiderController {
   public record Command(@NotNull @Positive Long expectedVersion, @Size(max = 200) String note) {}
 
   public record Settings(
-      @NotBlank @Pattern(regexp = "SIMULATED|RIDER") String deliveryMode,
+      @NotBlank @Pattern(regexp = "RIDER") String deliveryMode,
       @Size(max = 200) String pickupPoint,
       @NotNull @Positive Long expectedVersion) {}
 

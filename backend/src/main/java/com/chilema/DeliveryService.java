@@ -267,14 +267,12 @@ public class DeliveryService {
         jdbc.update(
             "UPDATE delivery_tasks SET picked_up_at=UTC_TIMESTAMP(6),status='PICKED_UP' WHERE id=?",
             taskId);
-        advanceOrder(orderId, "DELIVERING", "骑手已取餐，配送中");
       }
       case DELIVER -> {
         require(task.get("issue_note") == null, "ISSUE_OPEN", "请先由商家处理配送异常");
         jdbc.update(
             "UPDATE delivery_tasks SET delivered_at=UTC_TIMESTAMP(6),status='DELIVERED' WHERE id=?",
             taskId);
-        advanceOrder(orderId, "COMPLETED", "骑手已确认送达");
       }
       case ISSUE -> {
         require(task.get("issue_note") == null, "ISSUE_OPEN", "已有待处理异常");
@@ -286,8 +284,6 @@ public class DeliveryService {
         db.insertMerchantAudit(actor, storeId, "RESOLVE_DELIVERY", "ORDER", orderId, "已处理配送异常");
       }
     }
-    if (action == Action.CLAIM) db.historyEvent(orderId, "RIDER_ASSIGNED", "骑手已接单，正在前往取餐");
-    if (action == Action.RELEASE) db.historyEvent(orderId, "RIDER_RELEASED", "门店正在等待骑手重新领取");
     jdbc.update(
         "UPDATE delivery_tasks SET version=version+1,updated_at=UTC_TIMESTAMP(6) WHERE id=?",
         taskId);
@@ -299,6 +295,21 @@ public class DeliveryService {
         action.before,
         action.after,
         note.isEmpty() ? null : note);
+    String nextPhase = switch (action) {
+      case PICKUP -> "DELIVERING";
+      case DELIVER -> "COMPLETED";
+      default -> phase;
+    };
+    db.fulfillment(orderId, nextPhase, -1);
+    switch (action) {
+      case CLAIM -> db.historyEvent(orderId, "RIDER_ASSIGNED", "骑手已接单，正在前往取餐");
+      case RELEASE -> db.historyEvent(orderId, "RIDER_RELEASED", "门店正在等待骑手重新领取");
+      case PICKUP -> db.historyEvent(orderId, nextPhase, "骑手已取餐，配送中");
+      case DELIVER -> db.historyEvent(orderId, nextPhase, "骑手已确认送达");
+      case ISSUE -> db.historyEvent(orderId, "DELIVERY_ISSUE", "骑手已上报配送异常，等待门店处理");
+      case RESOLVE -> db.historyEvent(orderId, "DELIVERY_RESOLVED", "门店已处理异常，骑手继续配送");
+    }
+    orders.event(orderId, "order.status_changed");
     var receipt =
         map(
             "taskId",
@@ -311,12 +322,6 @@ public class DeliveryService {
             version + 1);
     db.idempotencyResult(actor, operation, key, payload, json.write(receipt));
     return receipt;
-  }
-
-  private void advanceOrder(String order, String phase, String description) {
-    db.fulfillment(order, phase, -1);
-    db.historyEvent(order, phase, description);
-    orders.event(order, "order.status_changed");
   }
 
   private ApiException missing() {

@@ -169,8 +169,8 @@ public class LabController {
         sku = db.nextSkuId();
     jdbc.update(
         "INSERT INTO"
-            + " stores(id,name,category,description,image,is_open,delivery_fee,packaging_fee,min_spend,discount_threshold,discount_amount,eta_minutes)"
-            + " SELECT ?,?,'家常菜','独立验收场景餐品','rice',TRUE,300,200,0,3500,500,25 FROM stores WHERE"
+            + " stores(id,name,category,description,image,is_open,delivery_fee,packaging_fee,min_spend,discount_threshold,discount_amount,eta_minutes,fulfillment_mode,delivery_mode)"
+            + " SELECT ?,?,'家常菜','独立验收场景餐品','rice',TRUE,300,200,0,3500,500,25,'SIMULATED','SIMULATED' FROM stores WHERE"
             + " id=1",
         store,
         "实验餐厅 · " + run.substring(0, 8));

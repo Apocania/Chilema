@@ -17,7 +17,7 @@ public final class MerchantRequests {
       @Min(0) @Max(1000000) long discountThreshold,
       @Min(0) @Max(1000000) long discountAmount,
       @Min(5) @Max(180) int etaMinutes,
-      @NotBlank @Pattern(regexp = "SIMULATED|MERCHANT") String fulfillmentMode) {}
+      @NotBlank @Pattern(regexp = "MERCHANT") String fulfillmentMode) {}
 
   public record CreateProduct(
       @NotBlank @Size(max = 100) String name,

@@ -1578,10 +1578,7 @@ function Application({ auth }: { auth: AuthState }) {
                         <Truck size={14} />
                         {order.deliveryMode === "RIDER"
                           ? "由门店出餐，骑手交接配送"
-                          : stores.data?.find((s) => s.id === order.storeId)
-                                ?.fulfillmentMode === "MERCHANT"
-                            ? "由商家接单备餐，模拟骑手配送"
-                            : "履约进度由模拟事件推动"}
+                          : "该订单使用模拟配送"}
                       </small>
                     </p>
                   </div>

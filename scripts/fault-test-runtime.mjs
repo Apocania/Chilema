@@ -22,6 +22,24 @@ const labToken = randomBytes(32).toString("hex");
 const require = createRequire(path.join(root, "frontend", "package.json"));
 fs.mkdirSync(dir, { recursive: true });
 
+export async function finishRiderTask(request, taskId) {
+  assert.ok(taskId, "商家出餐应生成骑手任务");
+  await request("/rider/me/availability", {
+    method: "PATCH",
+    body: { acceptingTasks: true },
+  });
+  let version = 1;
+  for (const action of ["claim", "pickup", "deliver"]) {
+    const receipt = await request(`/rider/tasks/${taskId}/${action}`, {
+      method: "POST",
+      key: randomUUID(),
+      body: { expectedVersion: version },
+    });
+    assert.equal(receipt.resultingVersion, version + 1);
+    version = receipt.resultingVersion;
+  }
+}
+
 export function compose(...args) {
   return execFileSync(
     "docker",

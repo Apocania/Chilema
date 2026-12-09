@@ -31,6 +31,11 @@ public class AccountService {
 
   @Transactional
   public long register(AuthRequests.Registration input, String encodedPassword) {
+    return register(input, encodedPassword, false);
+  }
+
+  @Transactional
+  public long register(AuthRequests.Registration input, String encodedPassword, boolean rider) {
     Map<String, Object> values =
         map(
             "username",
@@ -45,6 +50,7 @@ public class AccountService {
     long user = n(values, "id");
     resources.initialize(user);
     if (input.store() != null) merchants.createStore(user, input.store());
+    if (rider) db.insertRiderProfile(user);
     return user;
   }
 

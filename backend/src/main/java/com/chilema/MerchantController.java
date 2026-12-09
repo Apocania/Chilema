@@ -133,4 +133,12 @@ public class MerchantController {
   Object auditLogs(@AuthenticationPrincipal SecurityConfig.User user, @PathVariable long storeId) {
     return merchant.auditLogs(user.id(), storeId);
   }
+
+  @GetMapping("/stores/{storeId}/analytics")
+  Object analytics(
+      @AuthenticationPrincipal SecurityConfig.User user,
+      @PathVariable long storeId,
+      @RequestParam(defaultValue = "7") int days) {
+    return merchant.analytics(user.id(), storeId, Math.clamp(days, 1, 30));
+  }
 }

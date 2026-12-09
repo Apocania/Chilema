@@ -84,7 +84,28 @@ class MerchantHttpSecurityTest {
     mvc.perform(
             get("/api/v1/merchant/stores").cookie(new Cookie("CHILEMA_SESSION", "buyer-session")))
         .andExpect(status().isForbidden());
+    mvc.perform(
+            get("/api/v1/merchant/stores/1/analytics")
+                .cookie(new Cookie("CHILEMA_SESSION", "buyer-session")))
+        .andExpect(status().isForbidden());
     verifyNoInteractions(merchant);
+  }
+
+  @Test
+  void merchantAnalyticsClampsDaysAndRequiresMerchantRole() throws Exception {
+    when(db.sessionUser(hash("merchant-session")))
+        .thenReturn(
+            map("id", 10, "username", "merchant1", "display_name", "店长", "role", "MERCHANT"));
+    when(db.merchantStoreIds(10)).thenReturn(List.of(1L));
+    when(merchant.analytics(10L, 1L, 30))
+        .thenReturn(map("days", 30, "dailyTrend", List.of(), "topProducts", List.of()));
+    mvc.perform(
+            get("/api/v1/merchant/stores/1/analytics")
+                .param("days", "99")
+                .cookie(new Cookie("CHILEMA_SESSION", "merchant-session")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.days").value(30));
+    verify(merchant).analytics(10L, 1L, 30);
   }
 
   @Test

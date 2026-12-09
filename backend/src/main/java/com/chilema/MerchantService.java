@@ -3,6 +3,8 @@ package com.chilema;
 import static com.chilema.ApiException.require;
 import static com.chilema.Data.*;
 
+import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,90 @@ public class MerchantService implements CatalogManagement {
     this.catalog = catalog;
     this.orders = orders;
     this.json = json;
+  }
+
+  private static final ZoneId STORE_ZONE = ZoneId.of("Asia/Shanghai");
+  private static final DateTimeFormatter DAY_KEY_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+  private static final DateTimeFormatter DAY_LABEL_FMT = DateTimeFormatter.ofPattern("MM-dd");
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Map<String, Object> analytics(long userId, long storeId, int days) {
+    requireOwnedStore(userId, storeId);
+    LocalDate today = LocalDate.now(STORE_ZONE);
+    LocalDate startDate = today.minusDays(days - 1L);
+    LocalDateTime sinceUtc =
+        startDate.atStartOfDay(STORE_ZONE).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+    LocalDateTime todayStartUtc =
+        today.atStartOfDay(STORE_ZONE).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+
+    Map<String, Map<String, Object>> byDay = new HashMap<>();
+    for (var row : db.storeDailyTrend(storeId, sinceUtc)) {
+      byDay.put(s(row, "day_key"), row);
+    }
+    List<Map<String, Object>> dailyTrend = new ArrayList<>();
+    for (int i = 0; i < days; i++) {
+      LocalDate d = startDate.plusDays(i);
+      String key = d.format(DAY_KEY_FMT);
+      var row = byDay.get(key);
+      dailyTrend.add(
+          map(
+              "date",
+              d.format(DAY_LABEL_FMT),
+              "fullDate",
+              key,
+              "paidOrders",
+              row == null ? 0L : n(row, "paid_orders"),
+              "paidRevenue",
+              row == null ? 0L : n(row, "paid_revenue")));
+    }
+
+    var breakdown = db.storeStatusBreakdown(storeId, todayStartUtc);
+    List<Map<String, Object>> topProducts = new ArrayList<>();
+    for (var row : db.storeTopProducts(storeId)) {
+      long avail = n(row, "total_available");
+      topProducts.add(
+          map(
+              "id",
+              n(row, "id"),
+              "name",
+              s(row, "name"),
+              "image",
+              s(row, "image"),
+              "category",
+              s(row, "category"),
+              "minPrice",
+              n(row, "min_price"),
+              "totalAvailable",
+              avail,
+              "sales30d",
+              n(row, "sales_30d"),
+              "lowStock",
+              avail <= 5));
+    }
+
+    return map(
+        "days",
+        days,
+        "dailyTrend",
+        dailyTrend,
+        "topProducts",
+        topProducts,
+        "statusBreakdown",
+        map(
+            "pendingAccept",
+            breakdown == null ? 0L : n(breakdown, "pending_accept"),
+            "preparing",
+            breakdown == null ? 0L : n(breakdown, "preparing"),
+            "readyForPickup",
+            breakdown == null ? 0L : n(breakdown, "ready_for_pickup"),
+            "delivering",
+            breakdown == null ? 0L : n(breakdown, "delivering"),
+            "openIssues",
+            breakdown == null ? 0L : n(breakdown, "open_issues"),
+            "todayOrders",
+            breakdown == null ? 0L : n(breakdown, "today_orders"),
+            "todayRevenue",
+            breakdown == null ? 0L : n(breakdown, "today_revenue")));
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

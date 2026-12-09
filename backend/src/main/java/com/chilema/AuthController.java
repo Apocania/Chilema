@@ -40,7 +40,7 @@ public class AuthController {
       @RequestBody Map<String, Object> input,
       HttpServletRequest request,
       HttpServletResponse response) {
-    return register(input, false, request, response);
+    return register(input, false, false, request, response);
   }
 
   @PostMapping("/auth/merchant-registrations")
@@ -48,19 +48,28 @@ public class AuthController {
       @RequestBody Map<String, Object> input,
       HttpServletRequest request,
       HttpServletResponse response) {
-    return register(input, true, request, response);
+    return register(input, true, false, request, response);
+  }
+
+  @PostMapping("/auth/rider-registrations")
+  ResponseEntity<?> registerRider(
+      @RequestBody Map<String, Object> input,
+      HttpServletRequest request,
+      HttpServletResponse response) {
+    return register(input, false, true, request, response);
   }
 
   private ResponseEntity<?> register(
       Map<String, Object> values,
       boolean merchant,
+      boolean rider,
       HttpServletRequest request,
       HttpServletResponse response) {
     limiter.registration(request.getRemoteAddr());
     var input = AuthRequests.registration(values, merchant);
     long user;
     try {
-      user = accounts.register(input, accounts.encode(input.password()));
+      user = accounts.register(input, accounts.encode(input.password()), rider);
     } catch (DuplicateKeyException conflict) {
       // Service transaction has rolled back before interpreting a username race.
       if (accounts.usernameExists(input.username()))

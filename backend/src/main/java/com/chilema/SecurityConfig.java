@@ -98,6 +98,7 @@ public class SecurityConfig {
                         "/api/v1/auth/sessions",
                         "/api/v1/auth/registrations",
                         "/api/v1/auth/merchant-registrations",
+                        "/api/v1/auth/rider-registrations",
                         "/actuator/health",
                         "/api/docs/**",
                         "/api/docs",

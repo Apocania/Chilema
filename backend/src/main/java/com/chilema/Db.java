@@ -175,6 +175,9 @@ public interface Db {
   @Select("SELECT EXISTS(SELECT 1 FROM rider_profiles WHERE user_id=#{id})")
   boolean isRider(long id);
 
+  @Insert("INSERT INTO rider_profiles(user_id) VALUES(#{userId})")
+  void insertRiderProfile(long userId);
+
   @Insert("INSERT INTO delivery_tasks(id,order_id) VALUES(#{id},#{order})")
   void createDeliveryTask(@Param("id") String id, @Param("order") String order);
 
@@ -287,6 +290,61 @@ public interface Db {
           + " payment_state='PAID' THEN total_amount ELSE 0 END),0) paid_revenue FROM orders WHERE"
           + " store_id=#{storeId}")
   Map<String, Object> storeOrderStats(long storeId);
+
+  @Select("""
+      SELECT DATE_FORMAT(DATE_ADD(paid_at, INTERVAL 8 HOUR), '%Y-%m-%d') AS day_key,
+             COUNT(*) AS paid_orders,
+             COALESCE(SUM(total_amount), 0) AS paid_revenue
+      FROM orders
+      WHERE store_id=#{storeId}
+        AND payment_state='PAID'
+        AND paid_at>=#{sinceUtc}
+      GROUP BY day_key
+      ORDER BY day_key ASC
+      """)
+  List<Map<String, Object>> storeDailyTrend(
+      @Param("storeId") long storeId, @Param("sinceUtc") java.time.LocalDateTime sinceUtc);
+
+  @Select("""
+      SELECT COUNT(CASE WHEN o.payment_state='PAID' AND o.fulfillment_state='NOT_STARTED' THEN 1 END) pending_accept,
+             COUNT(CASE WHEN o.payment_state='PAID' AND o.fulfillment_state IN('ACCEPTED','PREPARING') THEN 1 END) preparing,
+             COUNT(CASE WHEN o.payment_state='PAID' AND o.fulfillment_state='READY_FOR_PICKUP' THEN 1 END) ready_for_pickup,
+             COUNT(CASE WHEN o.payment_state='PAID' AND o.fulfillment_state='DELIVERING' THEN 1 END) delivering,
+             COUNT(CASE WHEN o.payment_state='PAID' AND t.issue_note IS NOT NULL THEN 1 END) open_issues,
+             COUNT(CASE WHEN o.payment_state='PAID' AND o.paid_at>=#{todayStartUtc} THEN 1 END) today_orders,
+             COALESCE(SUM(CASE WHEN o.payment_state='PAID' AND o.paid_at>=#{todayStartUtc} THEN o.total_amount ELSE 0 END),0) today_revenue
+      FROM orders o
+      LEFT JOIN delivery_tasks t ON t.order_id=o.id
+      WHERE o.store_id=#{storeId}
+      """)
+  Map<String, Object> storeStatusBreakdown(
+      @Param("storeId") long storeId,
+      @Param("todayStartUtc") java.time.LocalDateTime todayStartUtc);
+
+  @Select("""
+      SELECT p.id, p.name, p.image, p.category, p.active,
+             COALESCE(MIN(CASE WHEN s.sellable=TRUE THEN s.price END), MIN(s.price), 0) AS min_price,
+             COALESCE(SUM(CASE WHEN s.sellable=TRUE THEN GREATEST(i.on_hand-i.reserved,0) ELSE 0 END), 0) AS total_available,
+             COALESCE(sales.qty, 0) AS sales_30d
+      FROM products p
+      JOIN skus s ON s.product_id=p.id
+      JOIN inventory i ON i.sku_id=s.id
+      LEFT JOIN (
+        SELECT s2.product_id, COALESCE(SUM(r.quantity), 0) AS qty
+        FROM orders o
+        JOIN stock_reservations r ON r.order_id=o.id
+        JOIN skus s2 ON s2.id=r.sku_id
+        WHERE o.store_id=#{storeId}
+          AND o.payment_state='PAID'
+          AND o.paid_at>=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 30 DAY)
+        GROUP BY s2.product_id
+      ) sales ON sales.product_id=p.id
+      WHERE p.store_id=#{storeId} AND p.active=TRUE
+      GROUP BY p.id, p.name, p.image, p.category, p.active, sales.qty
+      ORDER BY sales_30d DESC, p.id ASC
+      LIMIT 6
+      """)
+  List<Map<String, Object>> storeTopProducts(long storeId);
 
   @Insert(
       "INSERT INTO merchant_audit_logs(user_id,store_id,action,target_type,target_id,summary)"

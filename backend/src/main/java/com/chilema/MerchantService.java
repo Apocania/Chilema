@@ -145,6 +145,8 @@ public class MerchantService implements CatalogManagement {
             storeId,
             "name",
             request.name().trim(),
+            "image",
+            request.image(),
             "category",
             request.category().trim(),
             "description",

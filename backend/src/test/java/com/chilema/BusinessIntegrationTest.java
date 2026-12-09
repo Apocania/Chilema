@@ -82,6 +82,71 @@ class BusinessIntegrationTest {
   @Autowired DeliveryService delivery;
   @Autowired CatalogService catalog;
 
+  @Autowired AddressController addressBook;
+
+  @Test
+  void defaultAddressSwitchAndDeletionKeepQuotedHistory() {
+    long userId = newUser();
+    var user = new SecurityConfig.User(userId, "address", "测试", "CONSUMER", List.of(), false);
+    long original = n(addressBook.list(user).getFirst(), "id");
+    long work = n(addressBook.create(user,new Requests.CreateAddress("公司","小禾","二楼",false)),"id");
+    addressBook.update(user, work, new Requests.UpdateAddress("公司","小禾","三楼",true));
+    assertEquals(work,n(addressBook.list(user).getFirst(),"id"));
+    assertEquals("三楼",db.address(userId,work).get("detail"));
+    addressBook.update(user, work, new Requests.UpdateAddress("公司","小禾","三楼",false));
+    assertEquals(original,n(addressBook.list(user).getFirst(),"id"));
+    addressBook.update(user, work, new Requests.UpdateAddress("公司","小禾","三楼",true));
+    shop.change(userId,new Requests.CartChange(0,1011,1,"",false));
+    var quote = shop.quote(userId,new Requests.Quote(work,null));
+    var remaining = addressBook.delete(user,work);
+    assertTrue(bool(remaining.getFirst(),"isDefault"));
+    assertEquals(original,n(remaining.getFirst(),"id"));
+    assertEquals(work,n(db.lockQuote(userId,s(quote,"quoteId")),"address_id"));
+    assertEquals("ADDRESS_NOT_FOUND",assertThrows(ApiException.class,
+        () -> shop.quote(userId,new Requests.Quote(work,null))).code);
+    assertEquals("LAST_ADDRESS_REQUIRED",assertThrows(ApiException.class,
+        () -> addressBook.delete(user,original)).code);
+  }
+
+  @Test
+  void addressCapacityAndOwnershipAreEnforced() {
+    var owner = new SecurityConfig.User(newUser(),"owner","用户","CONSUMER",List.of(),false);
+    var other = new SecurityConfig.User(newUser(),"other","用户","CONSUMER",List.of(),false);
+    long foreign = n(addressBook.list(other).getFirst(),"id");
+    assertEquals("ADDRESS_NOT_FOUND",assertThrows(ApiException.class,
+        () -> addressBook.delete(owner,foreign)).code);
+    var input = new Requests.CreateAddress("家","小禾","楼下",false);
+    for (int i=1;i<20;i++) addressBook.create(owner,input);
+    assertEquals("ADDRESS_LIMIT",assertThrows(ApiException.class,
+        () -> addressBook.create(owner,input)).code);
+    assertEquals(1,addressBook.list(owner).stream().filter(a->bool(a,"isDefault")).count());
+  }
+
+  private long storeSales(long id) {
+    return n(catalog.stores().stream().filter(row -> n(row,"id")==id).findFirst().orElseThrow(),"monthlySales");
+  }
+
+  @SuppressWarnings("unchecked")
+  private long dishSales() {
+    var products = (List<Map<String,Object>>) catalog.menu(1L,"照烧鸡腿饭").get("products");
+    return n(products.getFirst(),"monthlySales");
+  }
+
+  @Test
+  void paidMonthlySalesCountOrdersAndQuantitiesAndExcludeRefunds() {
+    long user = newUser(), storeBefore = storeSales(1), dishBefore = dishSales();
+    shop.change(user,new Requests.CartChange(0,1011,2,"",false));
+    var quote = shop.quote(user,new Requests.Quote(n(db.addresses(user).getFirst(),"id"),null));
+    var order = orders.place(user,id(),new Requests.PlaceOrder(s(quote,"quoteId"),n(quote,"cartVersion")));
+    assertEquals(storeBefore,storeSales(1));
+    orders.pay(user,s(order,"id"),id());
+    assertEquals(storeBefore+1,storeSales(1));
+    assertEquals(dishBefore+2,dishSales());
+    orders.cancel(user,s(order,"id"),id());
+    assertEquals(storeBefore,storeSales(1));
+    assertEquals(dishBefore,dishSales());
+  }
+
   private AuthRequests.Registration registration(boolean merchant) {
     return new AuthRequests.Registration(
         "auth_" + id().replace("-", "").substring(0, 16),
@@ -429,7 +494,7 @@ class BusinessIntegrationTest {
     long store = db.merchantStoreIds(user).getFirst();
     var settings =
         new MerchantRequests.UpdateStore(
-            "注册验收店", "轻食", "注册与开店验证", true, 300, 200, 0, 0, 0, 25, "MERCHANT");
+            "注册验收店", "轻食", "注册与开店验证", true, 300, 200, 0, 0, 0, 25, "MERCHANT", null);
     try {
       assertFalse(bool(db.store(store), "is_open"));
       assertEquals("MERCHANT", s(db.store(store), "fulfillment_mode"));
@@ -936,7 +1001,7 @@ class BusinessIntegrationTest {
     long sku = n(db.merchantCatalog(store).getFirst(), "sku_id");
     var settings =
         new MerchantRequests.UpdateStore(
-            "骑手验收店", "饮品", "取餐核对", true, 0, 0, 0, 0, 0, 20, "MERCHANT");
+            "骑手验收店", "饮品", "取餐核对", true, 0, 0, 0, 0, 0, 20, "MERCHANT", null);
     merchantCatalog.updateStore(seller, store, settings);
     assertEquals("RIDER", db.store(store).get("delivery_mode"));
     assertEquals("门店取餐柜台", db.store(store).get("pickup_point"));

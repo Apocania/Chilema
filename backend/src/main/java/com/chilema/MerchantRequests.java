@@ -6,6 +6,9 @@ import java.util.List;
 public final class MerchantRequests {
   private MerchantRequests() {}
 
+  public static final String IMAGE_PATTERN =
+      "^(?:[a-z0-9][a-z0-9_-]{0,31}|/images/(?![^?#]*\\.\\.)(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+|https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?(?:[/?#][^\\s\\\\\\x22'<>]*)?)$";
+
   public record UpdateStore(
       @NotBlank @Size(max = 100) String name,
       @NotBlank @Size(max = 32) String category,
@@ -17,14 +20,15 @@ public final class MerchantRequests {
       @Min(0) @Max(1000000) long discountThreshold,
       @Min(0) @Max(1000000) long discountAmount,
       @Min(5) @Max(180) int etaMinutes,
-      @NotBlank @Pattern(regexp = "MERCHANT") String fulfillmentMode) {}
+      @NotBlank @Pattern(regexp = "MERCHANT") String fulfillmentMode,
+      @Size(max = 240) @Pattern(regexp = IMAGE_PATTERN) String image) {}
 
   public record CreateProduct(
       @NotBlank @Size(max = 100) String name,
       @NotBlank @Size(max = 300) String description,
       @NotBlank @Size(max = 32) String category,
       @Size(max = 200) String tags,
-      @NotBlank @Pattern(regexp = "rice|tomato|beef|soup|salad|sandwich|noodle|tea|lime")
+      @NotBlank @Size(max = 240) @Pattern(regexp = IMAGE_PATTERN)
           String image,
       boolean active,
       @NotBlank @Size(max = 64) String skuName,
@@ -39,7 +43,7 @@ public final class MerchantRequests {
       @NotBlank @Size(max = 300) String description,
       @NotBlank @Size(max = 32) String category,
       @Size(max = 200) String tags,
-      @NotBlank @Pattern(regexp = "rice|tomato|beef|soup|salad|sandwich|noodle|tea|lime")
+      @NotBlank @Size(max = 240) @Pattern(regexp = IMAGE_PATTERN)
           String image,
       boolean active,
       Integer spiceLevel,

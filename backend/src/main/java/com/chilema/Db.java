@@ -86,7 +86,7 @@ public interface Db {
   void createCart(long id);
 
   @Insert(
-      "INSERT INTO addresses(user_id,label,recipient,detail) VALUES(#{id},'家','演示用户','春日路 28 号 ·"
+      "INSERT INTO addresses(user_id,is_default,label,recipient,detail) VALUES(#{id},TRUE,'家','演示用户','春日路 28 号 ·"
           + " 一层前台（模拟地址）')")
   void createAddress(long id);
 
@@ -113,11 +113,47 @@ public interface Db {
   @Delete("DELETE FROM sessions WHERE user_id=#{id}")
   void deleteUserSessions(long id);
 
-  @Select("SELECT id,label,recipient,detail FROM addresses WHERE user_id=#{userId} ORDER BY id")
+  @Select("SELECT id,label,recipient,detail,is_default FROM addresses WHERE user_id=#{userId} AND deleted=FALSE ORDER BY is_default DESC,id")
   List<Map<String, Object>> addresses(long userId);
 
-  @Select("SELECT id,label,recipient,detail FROM addresses WHERE user_id=#{userId} AND id=#{id}")
+  @Select("SELECT id,label,recipient,detail FROM addresses WHERE user_id=#{userId} AND id=#{id} AND deleted=FALSE")
   Map<String, Object> address(@Param("userId") long userId, @Param("id") long id);
+
+  @Select("SELECT COUNT(*) FROM addresses WHERE user_id=#{user} AND deleted=FALSE")
+  int countActiveAddresses(long user);
+
+  @Update("UPDATE addresses SET is_default=FALSE WHERE user_id=#{user} AND is_default=TRUE")
+  void clearDefaultAddress(long user);
+
+  @Insert("INSERT INTO addresses(user_id,label,recipient,detail,is_default) VALUES(#{user},#{label},#{recipient},#{detail},#{isDefault})")
+  @Options(useGeneratedKeys = true, keyProperty = "id")
+  void insertAddress(Map<String, Object> row);
+
+  @Update("UPDATE addresses SET label=#{label},recipient=#{recipient},detail=#{detail},is_default=#{isDefault} WHERE user_id=#{user} AND id=#{id} AND deleted=FALSE")
+  void updateAddress(Map<String, Object> row);
+
+  @Update("UPDATE addresses SET deleted=TRUE,is_default=FALSE WHERE user_id=#{user} AND id=#{id} AND deleted=FALSE")
+  void softDeleteAddress(@Param("user") long user, @Param("id") long id);
+
+  @Update("UPDATE addresses SET is_default=TRUE WHERE user_id=#{user} AND deleted=FALSE ORDER BY id LIMIT 1")
+  void promoteFirstAddressDefault(long user);
+
+  @Update("UPDATE addresses SET is_default=TRUE WHERE user_id=#{user} AND deleted=FALSE AND id!=#{excluded} ORDER BY id LIMIT 1")
+  void promoteAnotherDefault(@Param("user") long user, @Param("excluded") long excluded);
+
+  @Select("SELECT store_id, COUNT(*) AS sales FROM orders WHERE payment_state='PAID' AND paid_at >= UTC_TIMESTAMP(6) - INTERVAL 30 DAY GROUP BY store_id")
+  List<Map<String,Object>> storeSales();
+
+  @Select("""
+      <script>
+      SELECT s.product_id, SUM(r.quantity) AS sales FROM orders o
+      JOIN stock_reservations r ON r.order_id=o.id JOIN skus s ON s.id=r.sku_id
+      WHERE o.payment_state='PAID' AND o.paid_at >= UTC_TIMESTAMP(6) - INTERVAL 30 DAY
+      <if test="storeId != null">AND o.store_id=#{storeId}</if>
+      GROUP BY s.product_id
+      </script>
+      """)
+  List<Map<String,Object>> productSales(@Param("storeId") Long storeId);
 
   @Select("SELECT * FROM stores ORDER BY id")
   List<Map<String, Object>> stores();
@@ -159,7 +195,7 @@ public interface Db {
       "UPDATE stores SET name=#{name},category=#{category},description=#{description},"
           + "is_open=#{open},delivery_fee=#{deliveryFee},packaging_fee=#{packagingFee},"
           + "min_spend=#{minSpend},discount_threshold=#{discountThreshold},"
-          + "discount_amount=#{discountAmount},eta_minutes=#{etaMinutes},"
+          + "discount_amount=#{discountAmount},eta_minutes=#{etaMinutes},image=COALESCE(#{image},image),"
           + "pickup_point=COALESCE(NULLIF(TRIM(pickup_point),''),DEFAULT(pickup_point)),"
           + "delivery_mode='RIDER',fulfillment_mode='MERCHANT',version=version+1 WHERE id=#{id}")
   void updateStore(Map<String, Object> values);

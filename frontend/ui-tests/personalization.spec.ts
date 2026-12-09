@@ -172,7 +172,8 @@ test("user can inspect saved sources and forget a preference on desktop and mobi
 }, testInfo) => {
   await setup(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "我的偏好", exact: true }).click();
+  await page.getByRole("button", { name: "账户菜单" }).click();
+  await page.getByRole("menuitem", { name: "我的偏好", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "我的偏好与记忆" }),
   ).toBeVisible();

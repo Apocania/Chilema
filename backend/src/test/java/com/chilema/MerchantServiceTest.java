@@ -97,7 +97,7 @@ class MerchantServiceTest {
     when(db.ownsStore(10L, 1L)).thenReturn(1);
     var badDiscount =
         new MerchantRequests.UpdateStore(
-            "一碗好饭", "家常菜", "描述", true, 300, 200, 1500, 1000, 2000, 25, "MERCHANT");
+            "一碗好饭", "家常菜", "描述", true, 300, 200, 1500, 1000, 2000, 25, "MERCHANT", null);
     var err = assertThrows(ApiException.class, () -> service.updateStore(10L, 1L, badDiscount));
     assertEquals(400, err.status);
     assertEquals("INVALID_DISCOUNT", err.code);
@@ -105,7 +105,7 @@ class MerchantServiceTest {
     when(db.lockStore(1L)).thenReturn(map("id", 1L, "is_open", true));
     var simulated =
         new MerchantRequests.UpdateStore(
-            "一碗好饭", "家常菜", "描述", true, 300, 200, 1500, 3500, 500, 25, "SIMULATED");
+            "一碗好饭", "家常菜", "描述", true, 300, 200, 1500, 3500, 500, 25, "SIMULATED", null);
     var error = assertThrows(ApiException.class, () -> service.updateStore(10L, 1L, simulated));
     assertEquals("INVALID_FULFILLMENT_MODE", error.code);
     verify(db, never()).updateStore(any());

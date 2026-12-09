@@ -868,3 +868,122 @@ details summary {
 #model-form > .actions {
   margin-top: 20px;
 }
+
+/* Local control console */
+:root {
+  color: #202b3d;
+  background: #f8fafc;
+}
+.sidebar {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+.sidebar .brand,
+.sidebar-foot b {
+  color: #fff;
+}
+.brand-mark {
+  background: #ff5a1f;
+  color: white;
+  border-radius: 12px;
+}
+.sidebar .brand small,
+.sidebar-foot {
+  color: #aab8ca;
+}
+.sidebar nav button {
+  color: #d5deeb;
+}
+.sidebar nav button:hover {
+  background: #1e293b;
+}
+.sidebar nav button.active {
+  background: #243144;
+  color: white;
+  box-shadow: inset 3px 0 #ff5a1f;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #fffffff0;
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid #e2e8f0;
+}
+.panel,
+.stat {
+  background: white;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 3px 13px #0f172a08;
+  border-radius: 14px;
+}
+button.primary {
+  background: #bd431d;
+  border-color: #bd431d;
+}
+button.primary:hover {
+  background: #a53714;
+}
+a,
+.eyebrow {
+  color: #a43b1a;
+}
+.login-page {
+  background:
+    radial-gradient(ellipse at 30% 25%, #ffdcc4, transparent 46%),
+    linear-gradient(130deg, #fff8f1, #e5ebf3);
+}
+.login-box {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  box-shadow: 0 20px 70px #26334b15;
+}
+thead th {
+  position: sticky;
+  top: 0;
+  background: #f1f5f9;
+  z-index: 1;
+}
+tbody tr:nth-child(even) {
+  background: #f9fafc;
+}
+tbody tr:hover {
+  background: #fff3ec;
+}
+.http-method {
+  display: inline-block;
+  font:
+    600 11px/1.4 ui-monospace,
+    monospace;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #e2e8f0;
+}
+.http-method[data-method="GET"] {
+  background: #e2efff;
+  color: #205697;
+}
+.http-method[data-method="POST"] {
+  background: #e7f6ec;
+  color: #227343;
+}
+.http-method[data-method="PATCH"] {
+  background: #fff0d9;
+  color: #87560e;
+}
+.http-method[data-method="DELETE"] {
+  background: #ffe5e5;
+  color: #a52a30;
+}
+pre {
+  background: #101827;
+  color: #e0e9f4;
+  border-radius: 10px;
+  padding: 14px;
+  overflow: auto;
+}
+.chart-grid {
+  stroke: #dbe2ea;
+  stroke-dasharray: 3 4;
+}

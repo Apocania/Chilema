@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./base.css";
+@import "./shop.css";
+@theme inline {
+  --font-sans:
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui,
+    -apple-system, sans-serif;
+  --color-brand: #ff5a1f;
+  --color-brand-hover: #e84a12;
+  --color-brand-soft: #fff2ec;
+  --color-brand-border: #ffd6c4;
+  --color-amber: #f59e0b;
+  --color-amber-soft: #fffbeb;
+  --color-promo: #e11d48;
+  --color-promo-soft: #fff1f2;
+  --color-fresh: #16a34a;
+  --color-fresh-soft: #f0fdf4;
+  --color-canvas: #faf9f7;
+  --color-surface: #fff;
+  --color-surface-subtle: #f5f3ef;
+  --color-ink: #1c1917;
+  --color-ink-secondary: #57534e;
+  --color-ink-muted: #78716c;
+  --color-line: #e7e5e4;
+  --color-console-sidebar: #0f172a;
+  --color-console-sidebar-hover: #1e293b;
+  --color-console-canvas: #f8fafc;
+}
+:root {
+  --accent: #ff5a1f;
+  --deep: #a13212;
+  --cream: #fff2ec;
+  --line: #e7e5e4;
+  color: #1c1917;
+  background: #faf9f7;
+}
+.food-image {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  background: #eee9df;
+}
+.food-image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.food-fallback {
+  color: #99401c;
+  background: linear-gradient(120deg, #ffecd6, #ffc49d);
+}
+.skeleton {
+  min-height: 44px;
+  background: linear-gradient(100deg, #eeeae4 30%, #faf8f6 45%, #eeeae4 60%);
+  background-size: 200%;
+  animation: shimmer 1.5s linear infinite;
+  border-radius: 12px;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

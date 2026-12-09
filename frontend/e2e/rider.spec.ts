@@ -1,24 +1,7 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
-async function write(
-  request: APIRequestContext,
-  method: "POST" | "PATCH",
-  path: string,
-  data: object,
-) {
-  const csrf = await (await request.get("/api/v1/auth/csrf")).json();
-  const response = await request.fetch("/api/v1" + path, {
-    method,
-    data,
-    headers: { [csrf.headerName]: csrf.token, "Idempotency-Key": randomUUID() },
-  });
-  expect(
-    response.ok(),
-    method + " " + path + " " + (await response.text()),
-  ).toBeTruthy();
-  return response.json();
-}
+import { write } from "./business-api";
 
 test("商家出餐后骑手领取、核对规格、上报异常并送达，买家同步看到交接结果", async ({
   page,
@@ -83,8 +66,9 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
     await write(seller.request, "PATCH", storePath, settings);
     const merchant = await seller.newPage();
     await merchant.goto("/");
+    await merchant.getByRole("button", { name: "账户菜单" }).click();
     await merchant
-      .getByRole("button", { name: "商家工作台", exact: true })
+      .getByRole("menuitem", { name: "商家工作台", exact: true })
       .click();
     await write(buyer.request, "POST", "/auth/registrations", {
       username: "buyer_" + suffix,
@@ -112,11 +96,18 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
     await write(buyer.request, "POST", "/orders/" + order.id + "/payments", {});
     const customer = await buyer.newPage();
     await customer.goto("/");
-    await customer
-      .getByRole("button", { name: "我的订单", exact: true })
-      .click();
+    if (customer.viewportSize()!.width < 768) {
+      await customer
+        .getByRole("navigation", { name: "移动导航" })
+        .getByRole("link", { name: "订单", exact: true })
+        .click();
+    } else {
+      await customer
+        .getByRole("button", { name: "我的订单", exact: true })
+        .click();
+    }
     await customer.locator(".order-row").filter({ hasText: storeName }).click();
-    const detail = customer.getByRole("dialog", { name: "订单详情" });
+    const detail = customer.getByRole("region", { name: "订单详情" });
 
     await expect(detail.locator(".status")).toHaveText("等待店铺接单");
     await merchant.getByRole("tab", { name: "订单处理" }).click();
@@ -138,7 +129,8 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
       password,
     });
     await page.goto("/");
-    await page.getByRole("button", { name: "开通骑手", exact: true }).click();
+    await page.getByRole("button", { name: "账户菜单" }).click();
+    await page.getByRole("menuitem", { name: "开通骑手", exact: true }).click();
     await page.getByLabel("当前密码").fill(password);
     await page
       .getByRole("button", { name: "确认开通骑手", exact: true })
@@ -166,7 +158,8 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBeTruthy();
-    await page.getByRole("button", { name: "确认取餐" }).click();
+    await page.getByRole("button", { name: "确认取餐", exact: true }).click();
+    await page.getByRole("button", { name: "确认已取餐", exact: true }).click();
     await expect(detail).toContainText("骑手已取餐，配送中", {
       timeout: 12000,
     });

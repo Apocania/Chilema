@@ -112,6 +112,11 @@ class MerchantHttpSecurityTest {
 
     when(merchant.createProduct(eq(10L), eq(1L), any()))
         .thenReturn(map("id", 1001L, "name", "黑椒鸡排饭", "storeId", 1L));
+    for (String image : List.of("teriyaki_chicken", "/images/food/dish.webp", "https://example.com/food.webp", "javascript:alert(1)")) {
+      mvc.perform(post("/api/v1/merchant/stores/1/products").cookie(cookie).with(csrf())
+              .contentType(MediaType.APPLICATION_JSON).content(createBody.replace("\"rice\"", "\"" + image + "\"")))
+          .andExpect(image.startsWith("javascript:") ? status().isBadRequest() : status().isCreated());
+    }
     mvc.perform(
             post("/api/v1/merchant/stores/1/products")
                 .cookie(cookie)

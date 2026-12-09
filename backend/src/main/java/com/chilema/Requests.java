@@ -17,6 +17,18 @@ public final class Requests {
       @Size(max = 160) String note,
       boolean replaceStore) {}
 
+  public record CreateAddress(
+      @NotBlank @Size(max = 32) String label,
+      @NotBlank @Size(max = 64) String recipient,
+      @NotBlank @Size(max = 240) String detail,
+      boolean isDefault) {}
+
+  public record UpdateAddress(
+      @NotBlank @Size(max = 32) String label,
+      @NotBlank @Size(max = 64) String recipient,
+      @NotBlank @Size(max = 240) String detail,
+      Boolean isDefault) {}
+
   public record Quote(@Positive long addressId, Long couponId) {}
 
   public record PlaceOrder(

@@ -69,11 +69,6 @@ public class ApiController {
     return catalog.menu(storeId, q);
   }
 
-  @GetMapping("/addresses")
-  Object addresses(@AuthenticationPrincipal SecurityConfig.User u) {
-    return db.addresses(u.id());
-  }
-
   @GetMapping("/cart")
   Object cart(@AuthenticationPrincipal SecurityConfig.User u) {
     return shop.cart(u.id());

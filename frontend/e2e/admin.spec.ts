@@ -43,7 +43,7 @@ async function order(user: Page) {
     .getByRole("dialog", { name: "我的购物车" })
     .getByRole("button", { name: "去结算", exact: true })
     .click();
-  const checkout = user.getByRole("dialog", { name: "确认这一餐" });
+  const checkout = user.getByRole("region", { name: "确认这一餐" });
   await expect(checkout.locator(".fees .total")).toContainText("¥27");
   await checkout.getByRole("button", { name: "提交订单", exact: true }).click();
   await expect(user.getByRole("button", { name: /钱包支付/ })).toBeVisible();
@@ -81,7 +81,7 @@ test("管理员注入付款响应丢失，用户端核实原请求后恢复", as
     await dialog.getByRole("button", { name: "恢复场景条件" }).click();
   }
   await user
-    .getByRole("dialog", { name: "订单详情" })
+    .getByRole("region", { name: "订单详情" })
     .getByRole("button", { name: "关闭", exact: true })
     .click();
   await user.getByRole("button", { name: "查询并重试" }).click();

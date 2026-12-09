@@ -168,7 +168,7 @@ function requestsView() {
       "每次点击，沿途可查。",
       "业务服务实际记录请求与响应，认证内容和会话凭据已隐藏。",
     ) +
-    `<section class="panel"><div class="toolbar">${targetSelect()}<button data-action="refresh-requests">刷新请求</button><span class="muted">最近 ${state.requests.length} 条 · 点击查看参数与响应</span></div>${state.requestError ? `<div class="note error">${esc(state.requestError)}</div>` : ""}<div class="table-wrap"><table><thead><tr><th>时间</th><th>方法</th><th>接口</th><th>状态</th><th>耗时</th><th>请求 ID</th><th>场景</th></tr></thead><tbody>${state.requests.map((r, i) => `<tr data-req="${i}"><td>${time(r.at)}</td><td><code>${esc(r.method)}</code></td><td class="request-path">${esc(r.path)}</td><td><span class="pill ${r.status >= 400 ? "bad" : ""}">${r.status}</span></td><td>${r.durationMs} ms</td><td class="mono">${esc(r.requestId.slice(0, 13))}</td><td>${esc(r.runId?.slice(0, 8) ?? "")}</td></tr>`).join("")}</tbody></table>${!state.requests.length ? '<div class="empty">在用户端操作后，这里会出现实际请求</div>' : ""}</div></section>`
+    `<section class="panel"><div class="toolbar">${targetSelect()}<button data-action="refresh-requests">刷新请求</button><span class="muted">最近 ${state.requests.length} 条 · 点击查看参数与响应</span></div>${state.requestError ? `<div class="note error">${esc(state.requestError)}</div>` : ""}<div class="table-wrap"><table><thead><tr><th>时间</th><th>方法</th><th>接口</th><th>状态</th><th>耗时</th><th>请求 ID</th><th>场景</th></tr></thead><tbody>${state.requests.map((r, i) => `<tr data-req="${i}"><td>${time(r.at)}</td><td><code class="http-method" data-method="${esc(r.method)}">${esc(r.method)}</code></td><td class="request-path">${esc(r.path)}</td><td><span class="pill ${r.status >= 400 ? "bad" : ""}">${r.status}</span></td><td>${r.durationMs} ms</td><td class="mono">${esc(r.requestId.slice(0, 13))}</td><td>${esc(r.runId?.slice(0, 8) ?? "")}</td></tr>`).join("")}</tbody></table>${!state.requests.length ? '<div class="empty">在用户端操作后，这里会出现实际请求</div>' : ""}</div></section>`
   );
 }
 function scenariosView() {
@@ -181,7 +181,7 @@ function scenariosView() {
     `<div class="note">每个场景拥有独立账号、餐品、库存和账本。依赖停机影响整个验收环境；故障启用后最长 120 秒自动恢复。</div><div class="case-grid">${state.cases.map((c, i) => `<article class="case-card"><span class="tag">${esc(c.group)}<span class="case-number">${String(i + 1).padStart(2, "0")}</span></span><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><div class="actions"><button class="primary" data-action="prepare" data-case="${c.id}">构造场景</button><button data-action="auto-case" data-case="${c.id}">自动验收 ↗</button></div></article>`).join("")}</div>`
   );
 }
-function chart(points, key, color = "#508453") {
+function chart(points, key, color = "#ed642c") {
   if (!points?.length) return '<div class="empty">运行后显示实时曲线</div>';
   const max = Math.max(1, ...points.map((p) => p[key] ?? 0)),
     coords = points
@@ -190,7 +190,7 @@ function chart(points, key, color = "#508453") {
           `${45 + (i / Math.max(1, points.length - 1)) * 630},${155 - ((p[key] ?? 0) / max) * 125}`,
       )
       .join(" ");
-  return `<svg class="chart" viewBox="0 0 720 190" aria-label="${key} 实时曲线"><path class="chart-grid" d="M45 30H685M45 90H685M45 155H685"/><text x="5" y="34">${Math.round(max)}</text><text x="13" y="159">0</text><polyline fill="none" stroke="${color}" stroke-width="2.5" points="${coords}"/><text x="45" y="181">${time(points[0].at).split(" ").pop()}</text><text x="620" y="181">${time(points.at(-1).at).split(" ").pop()}</text></svg>`;
+  return `<svg class="chart" viewBox="0 0 720 190" aria-label="${key} 实时曲线"><defs><linearGradient id="area-${esc(key)}" x1="0%" x2="0%" y1="0%" y2="100%"><stop offset="0%" stop-color="${color}" stop-opacity=".36"/><stop offset="100%" stop-color="${color}" stop-opacity=".03"/></linearGradient></defs><path class="chart-grid" d="M45 30H685M45 90H685M45 155H685"/><text x="5" y="34">${Math.round(max)}</text><text x="13" y="159">0</text><polygon points="45,155 ${coords} ${points.length > 1 ? 675 : 45},155" fill="url(#area-${esc(key)})"/><polyline fill="none" stroke="${color}" stroke-width="2.5" points="${coords}"/><text x="45" y="181">${time(points[0].at).split(" ").pop()}</text><text x="620" y="181">${time(points.at(-1).at).split(" ").pop()}</text></svg>`;
 }
 function loadView() {
   const run = state.runs.find((r) => r.type === "load"),
@@ -217,7 +217,7 @@ function loadView() {
         )}</select></label><label>并发用户<input name="vus" type="number" min="1" max="50" value="${state.load.vus}" required></label><label>持续时间（秒）<input name="seconds" type="number" min="5" max="120" value="${state.load.seconds}" required></label><button type="submit" class="primary">开始压测 →</button></form><p>每个并发用户使用独立会话和钱包。交易压测包含接单前退款；运行期间暂停 Java 自动编译。</p>${!state.env?.k6Available ? '<div class="note error">尚未安装 k6：请运行 scripts/install-k6.ps1。</div>' : ""}`,
     ) +
     `<div class="stats">${stat("累计请求", number(m.requests), "k6 HTTP 请求数")}${stat("当前吞吐", Number(m.rps ?? 0).toFixed(1), "请求 / 秒")}${stat("P95 响应", Number(m.p95 ?? 0).toFixed(1) + "<small> ms</small>", "基于已采集样本")}${stat("HTTP 失败率", (100 * (m.failureRate ?? 0)).toFixed(2) + "%", "业务检查另行展示")}</div>` +
-    `<div class="two-col">${panel("吞吐变化", chart(m.timeline, "rps"), run ? pill(run.status) : "")}${panel("P95 响应时间", chart(m.timeline, "p95", "#a58d51"))}</div>` +
+    `<div class="two-col">${panel("吞吐变化", chart(m.timeline, "rps"), run ? pill(run.status) : "")}${panel("P95 响应时间", chart(m.timeline, "p95", "#d98b22"))}</div>` +
     panel(
       "最近压测",
       run

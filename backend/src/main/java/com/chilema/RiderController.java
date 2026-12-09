@@ -77,9 +77,11 @@ public class RiderController {
   Object list(
       @AuthenticationPrincipal SecurityConfig.User user,
       @PathVariable String list,
-      @RequestParam(required = false) UUID cursor) {
-    return delivery.page(
-        user.id(), "history".equals(list), cursor == null ? null : cursor.toString());
+      @RequestParam(required = false) UUID cursor,
+      @RequestParam(defaultValue = "all") String range) {
+    boolean history = "history".equals(list);
+    String filter = history && "today".equalsIgnoreCase(range) ? "today" : "all";
+    return delivery.page(user.id(), history, cursor == null ? null : cursor.toString(), filter);
   }
 
   @PostMapping("/rider/tasks/{id}/{operation:claim|release|pickup|deliver|issues}")

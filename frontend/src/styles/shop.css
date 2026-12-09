@@ -1115,8 +1115,7 @@ em,
   gap: 24px;
 }
 .console-sidebar h2,
-.console-sidebar nav a,
-.rider-layout header b {
+.console-sidebar nav a {
   display: flex;
   gap: 9px;
   align-items: center;
@@ -1149,25 +1148,6 @@ em,
 .console-main {
   padding: 0 26px;
   min-width: 0;
-}
-.rider-layout {
-  min-height: 100dvh;
-  background: #f8fafc;
-}
-.rider-layout > header {
-  display: flex;
-  justify-content: space-between;
-  background: #0f172a;
-  color: white;
-  padding: 16px max(16px, calc((100vw - 620px) / 2));
-}
-.rider-layout > main {
-  width: min(640px, 100%);
-  margin: auto;
-  padding: 16px;
-}
-.rider-layout .rider-workspace {
-  padding: 0;
 }
 .bottom-tabs,
 .mobile-cart {
@@ -1426,9 +1406,6 @@ em,
   .console-main {
     padding: 0 12px;
   }
-  .rider-layout > main {
-    padding: 12px;
-  }
   .sheet-body {
     padding: 14px;
   }
@@ -1466,35 +1443,6 @@ em,
   height: 90px;
   border-radius: 10px;
   margin-top: 8px;
-}
-.rider-heading {
-  background: #f0ede8;
-  padding: 18px;
-  border-radius: 14px;
-}
-.rider-heading.on-duty {
-  background: #dcf5e5;
-}
-.rider-card {
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 2px 9px #0f172a08;
-}
-.rider-card .primary {
-  min-height: 44px;
-}
-.handoff-id {
-  font:
-    600 17px ui-monospace,
-    monospace;
-  overflow-wrap: anywhere;
-}
-.confirm-handoff {
-  background: #fff0de;
-  padding: 10px;
-  border-radius: 10px;
-}
-.rider-card.delivered {
-  border-left: 3px solid #46a170;
 }
 .console-main .merchant-btn-primary,
 .sheet-body .merchant-btn-primary {

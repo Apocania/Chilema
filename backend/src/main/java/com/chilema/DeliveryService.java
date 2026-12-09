@@ -3,6 +3,11 @@ package com.chilema;
 import static com.chilema.ApiException.require;
 import static com.chilema.Data.*;
 
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -57,10 +62,34 @@ public class DeliveryService {
     return true;
   }
 
+  private static final ZoneId RIDER_ZONE = ZoneId.of("Asia/Shanghai");
+
+  // Handoff timestamps are stored as UTC DATETIME values, irrespective of the JVM time zone.
+  private static LocalDateTime todayStartUtc() {
+    return LocalDate.now(RIDER_ZONE).atStartOfDay(RIDER_ZONE)
+        .withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+  }
+
   public Map<String, Object> profile(long user) {
-    var row = one("SELECT accepting_tasks FROM rider_profiles WHERE user_id=?", user);
+    var row = one(
+        """
+        SELECT p.accepting_tasks, COUNT(t.id) AS total_count,
+               COUNT(CASE WHEN t.delivered_at >= ? THEN 1 END) AS today_count,
+               COALESCE(ROUND(AVG(TIMESTAMPDIFF(SECOND,t.claimed_at,t.delivered_at)) / 60),0) AS avg_minutes,
+               (SELECT COUNT(*) FROM delivery_tasks WHERE status='OPEN') AS open_count
+        FROM rider_profiles p
+        LEFT JOIN delivery_tasks t ON t.rider_id=p.user_id AND t.status='DELIVERED'
+        WHERE p.user_id=?
+        GROUP BY p.user_id,p.accepting_tasks
+        """,
+        todayStartUtc(), user);
     if (row == null) throw new ApiException(403, "RIDER_REQUIRED", "请先开通骑手资格");
-    return map("acceptingTasks", bool(row, "accepting_tasks"));
+    return map(
+        "acceptingTasks", bool(row, "accepting_tasks"),
+        "todayDeliveredCount", n(row, "today_count"),
+        "totalDeliveredCount", n(row, "total_count"),
+        "avgDeliveryMinutes", n(row, "avg_minutes"),
+        "openHallCount", n(row, "open_count"));
   }
 
   @Transactional
@@ -69,19 +98,37 @@ public class DeliveryService {
     return profile(user);
   }
 
-  private static final String TASK_COLUMNS =
-      "SELECT t.*,o.pickup_point_snapshot,o.snapshot->>'$.storeName' AS store_name,"
-          + "JSON_LENGTH(o.snapshot,'$.items') AS item_kinds ";
-  private static final String FROM_TASK =
-      " FROM delivery_tasks t JOIN orders o ON o.id=t.order_id ";
+  // These are the only fields needed by the hall and history. Private details are selected in current().
+  private static final String TASK_COLUMNS = """
+      SELECT t.id,t.version,t.status,t.created_at,t.claimed_at,t.picked_up_at,t.delivered_at,
+             o.pickup_point_snapshot,o.snapshot->>'$.storeName' AS store_name,
+             COALESCE(NULLIF(st.image,''),'rice') AS store_image,
+             JSON_LENGTH(o.snapshot,'$.items') AS item_kinds,
+             (SELECT SUM(line.qty) FROM JSON_TABLE(o.snapshot,'$.items[*]'
+               COLUMNS(qty INT PATH '$.quantity')) AS line) AS total_quantity,
+             CAST(COALESCE(o.snapshot->>'$.fees.deliveryFee','0') AS SIGNED) AS delivery_fee,
+             CAST(COALESCE(o.snapshot->>'$.etaMinutes','25') AS SIGNED) AS eta_minutes
+      """;
+  private static final String FROM_TASK = """
+       FROM delivery_tasks t JOIN orders o ON o.id=t.order_id
+       LEFT JOIN stores st ON st.id=o.store_id
+      """;
 
   public Map<String, Object> page(long user, boolean history, String cursor) {
+    return page(user, history, cursor, "all");
+  }
+
+  public Map<String, Object> page(long user, boolean history, String cursor, String range) {
     var args = new ArrayList<Object>();
     String condition;
     String sort;
     if (history) {
       condition = "t.rider_id=? AND t.status='DELIVERED'";
       args.add(user);
+      if ("today".equalsIgnoreCase(range)) {
+        condition += " AND t.delivered_at >= ?";
+        args.add(todayStartUtc());
+      }
       if (cursor != null) {
         condition +=
             " AND (t.delivered_at,t.id)<(SELECT delivered_at,id FROM delivery_tasks WHERE id=? AND"
@@ -108,9 +155,19 @@ public class DeliveryService {
   }
 
   private Map<String, Object> summary(Map<String, Object> row) {
+    String id = s(row, "id");
+    var claimed = time(row, "claimed_at");
+    var delivered = time(row, "delivered_at");
+    long kinds = n(row, "item_kinds");
     return map(
-        "id",
-        s(row, "id"),
+        "id", id,
+        "shortId", id.substring(0, 8).toUpperCase(Locale.ROOT),
+        "storeImage", s(row, "store_image"),
+        "totalQuantity", Math.max(kinds, n(row, "total_quantity")),
+        "deliveryFee", n(row, "delivery_fee"),
+        "etaMinutes", n(row, "eta_minutes"),
+        "durationMinutes", claimed == null || delivered == null
+            ? null : Math.max(1, Duration.between(claimed, delivered).toMinutes()),
         "version",
         n(row, "version"),
         "status",
@@ -120,7 +177,7 @@ public class DeliveryService {
         "pickupPoint",
         s(row, "pickup_point_snapshot"),
         "itemKinds",
-        n(row, "item_kinds"),
+        kinds,
         "createdAt",
         iso(row, "created_at"),
         "claimedAt",
@@ -131,11 +188,12 @@ public class DeliveryService {
         iso(row, "delivered_at"));
   }
 
+  @Transactional(readOnly = true)
   public Map<String, Object> current(long user) {
     var row =
         one(
             TASK_COLUMNS
-                + ",o.snapshot,(SELECT e.note FROM delivery_task_events e WHERE e.task_id=t.id AND"
+                + ",o.snapshot,t.issue_note,(SELECT e.note FROM delivery_task_events e WHERE e.task_id=t.id AND"
                 + " e.action='RESOLVE' ORDER BY e.task_version DESC LIMIT 1) resolution_note"
                 + FROM_TASK
                 + " WHERE t.active_rider_id=?",
@@ -160,9 +218,21 @@ public class DeliveryService {
                         s(line, "skuName"),
                         "quantity",
                         n(line, "quantity"),
-                        "note",
-                        s(line, "note")))
+                        "note", s(line, "note"),
+                        "image", s(line, "image")))
             .toList());
+    var events = jdbc.queryForList(
+        """
+        SELECT action,from_status,to_status,note,created_at
+        FROM delivery_task_events WHERE task_id=? AND task_version<=? ORDER BY task_version
+        """,
+        s(row, "id"), n(row, "version"));
+    task.put("events", events.stream().map(event -> map(
+        "action", s(event, "action"),
+        "fromStatus", s(event, "from_status"),
+        "toStatus", s(event, "to_status"),
+        "note", s(event, "note"),
+        "at", iso(event, "created_at"))).toList());
     return map("task", task);
   }
 

@@ -1001,7 +1001,7 @@ class BusinessIntegrationTest {
     long sku = n(db.merchantCatalog(store).getFirst(), "sku_id");
     var settings =
         new MerchantRequests.UpdateStore(
-            "骑手验收店", "饮品", "取餐核对", true, 0, 0, 0, 0, 0, 20, "MERCHANT", null);
+            "骑手验收店", "饮品", "取餐核对", true, 0, 0, 0, 0, 0, 20, "MERCHANT", "tea");
     merchantCatalog.updateStore(seller, store, settings);
     assertEquals("RIDER", db.store(store).get("delivery_mode"));
     assertEquals("门店取餐柜台", db.store(store).get("pickup_point"));
@@ -1043,6 +1043,17 @@ class BusinessIntegrationTest {
       String first = s(db.orderById(manual), "task_id"), second = s(db.orderById(agent), "task_id");
       var lobby = (List<Map<String, Object>>) delivery.page(a, false, null).get("items");
       var listed = lobby.stream().filter(t -> first.equals(t.get("id"))).findFirst().orElseThrow();
+      var publicFields = Set.of("id", "shortId", "version", "status", "storeName", "storeImage",
+          "pickupPoint", "itemKinds", "totalQuantity", "deliveryFee", "etaMinutes",
+          "createdAt", "claimedAt", "pickedUpAt", "deliveredAt", "durationMinutes");
+      assertEquals(publicFields, listed.keySet());
+      assertEquals(first.substring(0, 8).toUpperCase(Locale.ROOT), listed.get("shortId"));
+      assertEquals("tea", listed.get("storeImage"));
+      assertEquals(1, n(listed, "totalQuantity"));
+      assertEquals(20, n(listed, "etaMinutes"));
+      assertEquals(0, n(listed, "deliveryFee"));
+      assertNull(listed.get("durationMinutes"));
+      assertTrue(n(delivery.profile(a), "openHallCount") >= 2);
       assertFalse(listed.containsKey("address"));
       assertFalse(listed.containsKey("items"));
       assertEquals("门店取餐柜台", listed.get("pickupPoint"));
@@ -1090,6 +1101,14 @@ class BusinessIntegrationTest {
       assertEquals(
           "大杯 · 半糖 · 少冰",
           ((List<Map<String, Object>>) active.get("items")).getFirst().get("skuName"));
+      assertEquals("tea", ((List<Map<String, Object>>) active.get("items")).getFirst().get("image"));
+      var assignedEvents = (List<Map<String, Object>>) active.get("events");
+      assertEquals(List.of("DISPATCH", "CLAIM", "RELEASE", "CLAIM"),
+          assignedEvents.stream().map(e -> s(e, "action")).toList());
+      assertEquals(Set.of("action", "fromStatus", "toStatus", "note", "at"),
+          assignedEvents.getLast().keySet());
+      assertEquals("ASSIGNED", assignedEvents.getLast().get("toStatus"));
+      assertNotNull(assignedEvents.getLast().get("at"));
       String pickupKey = id();
       var receipt = delivery.act(other, first, DeliveryService.Action.PICKUP, 4, null, pickupKey);
       assertEquals(
@@ -1107,6 +1126,10 @@ class BusinessIntegrationTest {
       assertThrows(
           ApiException.class, () -> delivery.resolve(winner, store, manual, first, 6, "已联系", id()));
       delivery.resolve(seller, store, manual, first, 6, "已联系", id());
+      var resolved = (Map<String, Object>) delivery.current(other).get("task");
+      var events = (List<Map<String, Object>>) resolved.get("events");
+      assertEquals("RESOLVE", events.getLast().get("action"));
+      assertEquals("已联系", events.getLast().get("note"));
       delivery.act(other, first, DeliveryService.Action.DELIVER, 7, null, id());
       assertNull(delivery.current(other).get("task"));
       var delivered = orders.get(buyer, manual);
@@ -1124,6 +1147,31 @@ class BusinessIntegrationTest {
           ((Map<?, ?>) agentCards.view(buyer, s(card, "cardId")).get("order"))
               .get("fulfillmentState"));
       assertEquals(wallet, db.balance(buyer));
+      var completed = delivery.profile(other);
+      assertEquals(2, n(completed, "totalDeliveredCount"));
+      assertTrue(n(completed, "todayDeliveredCount") >= 1);
+      assertTrue(n(completed, "avgDeliveryMinutes") >= 0);
+      // Put one delivery on each side of the Shanghai date boundary in the disposable test DB.
+      var zone = java.time.ZoneId.of("Asia/Shanghai");
+      var midnight = java.time.LocalDate.now(zone).atStartOfDay(zone)
+          .withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalDateTime();
+      String timing = "UPDATE delivery_tasks SET claimed_at=?,delivered_at=? WHERE id=?";
+      jdbc.update(timing, midnight.minusSeconds(1).minusMinutes(16), midnight.minusSeconds(1), first);
+      jdbc.update(timing, midnight.minusMinutes(12), midnight, second);
+      var stats = delivery.profile(other);
+      assertEquals(1, n(stats, "todayDeliveredCount"));
+      assertEquals(2, n(stats, "totalDeliveredCount"));
+      assertEquals(14, n(stats, "avgDeliveryMinutes"));
+      assertEquals(0, n(delivery.profile(winner), "totalDeliveredCount"));
+      var today = (List<Map<String, Object>>) delivery.page(other, true, null, "today").get("items");
+      assertEquals(1, today.size());
+      assertEquals(second, today.getFirst().get("id"));
+      assertEquals(12L, today.getFirst().get("durationMinutes"));
+      assertEquals(publicFields, today.getFirst().keySet());
+      assertEquals(List.of(), delivery.page(other, true, second, "today").get("items"));
+      var earlier = (List<Map<String, Object>>) delivery.page(other, true, second).get("items");
+      assertEquals(first, earlier.getFirst().get("id"));
+      assertEquals(16L, earlier.getFirst().get("durationMinutes"));
       assertEquals(
           8,
           jdbc.queryForObject(

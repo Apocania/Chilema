@@ -49,6 +49,14 @@ class MerchantHttpSecurityTest {
     when(delivery.current(42)).thenReturn(map("task", null));
     mvc.perform(get(current).cookie(cookie)).andExpect(status().isOk());
     mvc.perform(get("/api/v1/merchant/stores").cookie(cookie)).andExpect(status().isForbidden());
+    var history = "/api/v1/rider/tasks/history";
+    mvc.perform(get(history).cookie(cookie).param("range", "today")).andExpect(status().isOk());
+    verify(delivery).page(42, true, null, "today");
+    mvc.perform(get(history).cookie(cookie).param("range", "other")).andExpect(status().isOk());
+    verify(delivery).page(42, true, null, "all");
+    mvc.perform(get("/api/v1/rider/tasks/available").cookie(cookie).param("range", "today"))
+        .andExpect(status().isOk());
+    verify(delivery).page(42, false, null, "all");
     var availability = "/api/v1/rider/me/availability";
     var body = "{\"acceptingTasks\":true}";
     mvc.perform(

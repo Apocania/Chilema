@@ -1,0 +1,1534 @@
+/* ==========================================================================
+   Tri-Portal Unified Header, Portal Switcher, Welcome Gateway & Flagship Bento
+   ========================================================================== */
+
+.portal-shell {
+  min-height: 100dvh;
+  background: var(--color-canvas, #faf9f7);
+  color: var(--color-ink, #1c1917);
+  display: flex;
+  flex-direction: column;
+}
+.portal-shell.is-merchant {
+  background: #faf8f5;
+}
+.portal-shell.is-rider {
+  background: #f7f8fa;
+}
+
+.portal-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 254, 252, 0.92);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--color-line, #e7e5e4);
+}
+.portal-header-inner {
+  max-width: 1336px;
+  height: 64px;
+  margin: 0 auto;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.portal-header-left,
+.portal-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.portal-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.portal-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #57534e;
+  text-decoration: none;
+  transition: background 0.16s, color 0.16s;
+}
+.portal-nav a:hover {
+  background: #f5f2ed;
+  color: #1c1917;
+  text-decoration: none;
+}
+.portal-nav a.active {
+  background: #fff2ec;
+  color: #c74013;
+  font-weight: 700;
+}
+
+.portal-main {
+  max-width: 1336px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 22px 32px 64px;
+  flex: 1;
+}
+.rider-portal-main .rider-workspace {
+  max-width: 100%;
+  margin: 0;
+}
+.portal-shell.is-merchant .merchant-shell {
+  padding: 0;
+}
+
+/* Portal Switcher Capsule */
+.portal-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid #e7e2dc;
+  background: #fff;
+  color: #292524;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+.portal-switcher:hover {
+  background: #fff7f3;
+  border-color: #f6b89a;
+}
+.portal-switcher.is-consumer {
+  background: #fff4ee;
+  border-color: #ffd3bf;
+  color: #b63610;
+}
+.portal-switcher.is-merchant {
+  background: #fdf3eb;
+  border-color: #e7c5ad;
+  color: #6f2d14;
+}
+.portal-switcher.is-rider {
+  background: #eef4ff;
+  border-color: #c5d7fb;
+  color: #1e3a8a;
+}
+
+.portal-menu {
+  width: 288px;
+  padding: 8px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e7e5e4;
+  box-shadow: 0 18px 50px rgba(28, 25, 23, 0.16);
+  z-index: 80;
+}
+.portal-menu-head {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #78716c;
+  padding: 4px 10px 8px;
+}
+.portal-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.14s;
+}
+.portal-option[data-highlighted],
+.portal-option:hover {
+  background: #faf6f2;
+}
+.portal-option.selected {
+  background: #fff3ec;
+}
+.portal-option-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.portal-option-icon.is-consumer {
+  background: #fff0e8;
+  color: #e84a12;
+}
+.portal-option-icon.is-merchant {
+  background: #f4ebe4;
+  color: #7c3518;
+}
+.portal-option-icon.is-rider {
+  background: #e8f0fe;
+  color: #1d4ed8;
+}
+.portal-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.portal-option-copy strong {
+  font-size: 13px;
+  color: #1c1917;
+}
+.portal-option-copy small {
+  font-size: 11px;
+  color: #78716c;
+  line-height: 1.35;
+}
+.portal-check {
+  color: #e84a12;
+  flex-shrink: 0;
+}
+.portal-arrow {
+  color: #a8a29e;
+  flex-shrink: 0;
+}
+
+.partner-entry-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid #e7ddd4;
+  background: #faf6f2;
+  color: #5c3a26;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+.partner-entry-link:hover {
+  background: #fff0e6;
+  border-color: #f3b594;
+  color: #b63610;
+  text-decoration: none;
+}
+
+/* Shared 2:1 Flagship Bento Hero */
+.flagship-bento {
+  display: grid;
+  grid-template-columns: 2.1fr 1fr;
+  gap: 16px;
+  min-height: 214px;
+}
+
+/* ==========================================================================
+   Merchant Flagship Hero, Overview, Trend Chart, Gallery & Live Preview
+   ========================================================================== */
+.merchant-hero-banner {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #2b1912;
+  color: #ffffff;
+  min-height: 214px;
+  display: flex;
+  align-items: stretch;
+  box-shadow: 0 10px 28px rgba(43, 25, 18, 0.14);
+}
+.merchant-hero-banner > .food-image {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.merchant-hero-banner > .food-image img {
+  transform: scale(1.03);
+}
+.merchant-hero-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    96deg,
+    rgba(35, 19, 13, 0.94) 0%,
+    rgba(43, 24, 16, 0.78) 54%,
+    rgba(43, 24, 16, 0.34) 100%
+  );
+}
+.merchant-hero-content {
+  flex: 1;
+  padding: 22px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.merchant-hero-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.merchant-hero-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff6ee;
+  backdrop-filter: blur(8px);
+}
+.merchant-hero-pill.promo {
+  background: rgba(255, 90, 31, 0.9);
+  color: #ffffff;
+}
+.merchant-hero-select {
+  margin-left: auto;
+  width: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.merchant-hero-select option {
+  color: #1c1917;
+  background: #ffffff;
+}
+.merchant-hero-content h1 {
+  font-size: clamp(24px, 2.8vw, 34px);
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+  line-height: 1.15;
+}
+.merchant-hero-desc {
+  font-size: 13px;
+  color: rgba(255, 245, 237, 0.88);
+  margin: 0;
+  max-width: 560px;
+  line-height: 1.5;
+}
+.merchant-hero-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+.merchant-hero-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: rgba(255, 240, 228, 0.85);
+}
+.merchant-hero-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.merchant-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.merchant-hero-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.merchant-preview-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: #fff6ec;
+  color: #4d2814;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.merchant-preview-link:hover {
+  background: #ffffff;
+  text-decoration: none;
+}
+
+.merchant-pulse-card {
+  border-radius: 20px;
+  padding: 20px 22px;
+  background:
+    radial-gradient(ellipse at 92% 6%, #ffc193, transparent 58%),
+    linear-gradient(125deg, #fff4e4, #ffd8bf);
+  border: 1px solid #f5c6a7;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  color: #5c2710;
+}
+.merchant-pulse-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.merchant-pulse-head span,
+.merchant-pulse-head small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.merchant-pulse-head small {
+  color: #8c3f1c;
+  font-size: 12px;
+}
+.merchant-pulse-revenue {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.merchant-pulse-revenue strong {
+  font-size: 32px;
+  font-weight: 850;
+  color: #3d1607;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.merchant-pulse-revenue span {
+  font-size: 12px;
+  color: #7c3818;
+  font-weight: 600;
+}
+.merchant-pulse-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.merchant-pulse-cell {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(231, 174, 134, 0.65);
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  transition: transform 0.14s, background 0.14s;
+}
+.merchant-pulse-cell:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+.merchant-pulse-cell span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #785543;
+}
+.merchant-pulse-cell b {
+  font-size: 20px;
+  font-weight: 800;
+  color: #291710;
+  font-variant-numeric: tabular-nums;
+}
+.merchant-pulse-cell.urgent {
+  background: #fff1e8;
+  border-color: #ff7a45;
+}
+.merchant-pulse-cell.urgent b,
+.merchant-pulse-cell.urgent span {
+  color: #c73c0f;
+}
+.merchant-pulse-cell.danger {
+  background: #fff1f2;
+  border-color: #f43f5e;
+}
+.merchant-pulse-cell.danger b,
+.merchant-pulse-cell.danger span {
+  color: #be123c;
+}
+
+/* Merchant Overview Cards & Trend */
+.merchant-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.merchant-overview-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+.merchant-card {
+  background: #ffffff;
+  border: 1px solid #ece7e1;
+  border-radius: 18px;
+  padding: 20px 22px;
+  box-shadow: 0 3px 14px rgba(44, 29, 18, 0.04);
+}
+.merchant-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.merchant-card-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 750;
+  color: #1c1917;
+  margin: 0 0 3px;
+}
+.merchant-card-head p {
+  font-size: 12px;
+  margin: 0;
+}
+.merchant-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #c74013;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #fff3ec;
+  white-space: nowrap;
+}
+.merchant-link-btn:hover {
+  background: #ffe6d8;
+}
+
+.merchant-all-clear {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px 16px;
+  color: #15803d;
+  background: #f5fbf7;
+  border: 1px dashed #bbf7d0;
+  border-radius: 14px;
+}
+.merchant-all-clear strong {
+  color: #14532d;
+  font-size: 15px;
+}
+.merchant-all-clear p {
+  color: #4b6b57;
+  font-size: 12px;
+  margin: 0;
+}
+
+.merchant-queue-list,
+.merchant-top-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.merchant-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #f0ebe4;
+  background: #fcfaf7;
+}
+.merchant-queue-item.is-issue {
+  border-color: #fda4af;
+  background: #fff5f6;
+}
+.merchant-queue-thumbs {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.merchant-mini-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.merchant-queue-info {
+  flex: 1;
+  min-width: 0;
+}
+.merchant-queue-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.merchant-queue-title strong {
+  font-family: ui-monospace, monospace;
+  color: #1c1917;
+}
+.merchant-queue-title span {
+  font-weight: 750;
+  color: #c74013;
+}
+.merchant-queue-title small {
+  color: #78716c;
+  font-size: 11px;
+}
+.merchant-queue-info p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #57534e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.merchant-issue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ffe4e6;
+  color: #be123c;
+  font-size: 11px;
+  font-weight: 650;
+}
+.merchant-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  background: #e11d48;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.merchant-top-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #fcfaf7;
+  border: 1px solid #f2ede6;
+}
+.merchant-rank {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: #ece7e1;
+  color: #57534e;
+  flex-shrink: 0;
+}
+.merchant-rank.top {
+  background: #ffefe6;
+  color: #c74013;
+}
+.merchant-top-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.merchant-top-copy strong {
+  font-size: 13px;
+  color: #1c1917;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.merchant-top-copy small {
+  font-size: 11px;
+  color: #78716c;
+}
+.merchant-stock-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #ecfdf5;
+  color: #047857;
+  white-space: nowrap;
+}
+.merchant-stock-pill.low {
+  background: #fff1f2;
+  color: #be123c;
+}
+
+/* Trend Chart */
+.trend-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f5f2ed;
+  border: 1px solid #e7e2dc;
+  gap: 2px;
+}
+.trend-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #57534e;
+}
+.trend-switch button[aria-pressed="true"] {
+  background: #ffffff;
+  color: #c74013;
+  box-shadow: 0 1px 4px rgba(28, 25, 23, 0.08);
+}
+.trend-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.trend-axis {
+  font-size: 11px;
+  fill: #78716c;
+  font-variant-numeric: tabular-nums;
+}
+
+.merchant-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.merchant-shortcut-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #ece7e1;
+  text-align: left;
+  color: #1c1917;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.merchant-shortcut-card:hover {
+  border-color: #f6b593;
+  transform: translateY(-1px);
+}
+.merchant-shortcut-card > svg:first-child {
+  color: #e84a12;
+  flex-shrink: 0;
+}
+.merchant-shortcut-card > div {
+  flex: 1;
+  min-width: 0;
+}
+.merchant-shortcut-card strong {
+  display: block;
+  font-size: 14px;
+}
+.merchant-shortcut-card small {
+  display: block;
+  font-size: 12px;
+  color: #78716c;
+  margin-top: 2px;
+}
+
+/* KDS Order Items */
+.merchant-order-item.kds-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.merchant-order-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.merchant-note-pill {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 650;
+  font-style: normal;
+}
+
+/* Merchant Catalog Gallery */
+.merchant-catalog-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.merchant-cat-select {
+  width: auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.merchant-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.merchant-gallery-card {
+  background: #ffffff;
+  border: 1px solid #ebe6e0;
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 3px 12px rgba(44, 29, 18, 0.04);
+  transition: transform 0.16s, box-shadow 0.16s;
+}
+.merchant-gallery-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(44, 29, 18, 0.08);
+}
+.merchant-gallery-card.inactive {
+  opacity: 0.78;
+}
+.merchant-gallery-photo {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+}
+.merchant-gallery-cat {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 252, 247, 0.92);
+  color: #443125;
+  font-size: 11px;
+  font-weight: 700;
+}
+.merchant-gallery-off {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(28, 25, 23, 0.56);
+  color: #ffffff;
+  font-size: 14px;
+}
+.merchant-gallery-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+.merchant-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.merchant-gallery-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 750;
+  color: #1c1917;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.merchant-gallery-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #78716c;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 36px;
+}
+.merchant-gallery-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.merchant-gallery-price {
+  font-size: 19px;
+  font-weight: 800;
+  color: #c74013;
+  font-variant-numeric: tabular-nums;
+}
+.merchant-gallery-price small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #78716c;
+}
+
+/* Merchant Settings Live Preview */
+.merchant-settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) 360px;
+  gap: 20px;
+  align-items: start;
+}
+.merchant-settings-forms {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.merchant-live-preview {
+    position: static;
+  }
+}
+@media (max-width: 720px) {
+  .merchant-settings-layout .merchant-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .merchant-settings-layout .merchant-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.merchant-live-preview {
+  position: sticky;
+  top: 84px;
+  background: #ffffff;
+  border: 1px solid #ece7e1;
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 4px 18px rgba(44, 29, 18, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.merchant-preview-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.merchant-preview-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 750;
+  color: #1c1917;
+}
+.merchant-preview-head small {
+  font-size: 12px;
+  color: #78716c;
+}
+.merchant-preview-stage {
+  pointer-events: none;
+}
+.merchant-preview-tip {
+  margin: 0;
+  font-size: 12px;
+  color: #57534e;
+  background: #faf6f2;
+  padding: 10px 12px;
+  border-radius: 10px;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   Rider Flagship Hero Bento & Unified Top Status
+   ========================================================================== */
+.rider-top-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rider-top-status i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.rider-top-status.online {
+  background: #ecfdf5;
+  color: #047857;
+}
+.rider-top-status.online i {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.24);
+}
+.rider-top-status em {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.rider-hero-banner {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(125deg, #0f172a 0%, #1e293b 62%, #172554 100%);
+  color: #ffffff;
+  min-height: 214px;
+  display: flex;
+  align-items: stretch;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+}
+.rider-hero-banner.on-duty {
+  background: linear-gradient(125deg, #064e3b 0%, #065f46 58%, #0f172a 100%);
+}
+.rider-hero-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: rgba(255, 255, 255, 0.09);
+  pointer-events: none;
+  z-index: -1;
+}
+.rider-hero-content {
+  flex: 1;
+  padding: 22px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rider-hero-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rider-duty-pill,
+.rider-hall-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+.rider-duty-pill i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fbbf24;
+}
+.rider-duty-pill.online i {
+  background: #34d399;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.25);
+}
+.rider-hero-content h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #ffffff;
+  margin: 0;
+}
+.rider-hero-sub {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.85);
+  max-width: 520px;
+  line-height: 1.5;
+}
+
+.rider-achievement-card {
+  border-radius: 20px;
+  padding: 20px 22px;
+  background:
+    radial-gradient(ellipse at 92% 8%, #ffcaa6, transparent 58%),
+    linear-gradient(130deg, #fff7ed, #ffedd5);
+  border: 1px solid #fed7aa;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  color: #431407;
+}
+.rider-ach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+.rider-ach-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rider-ach-head small {
+  color: #9a3412;
+  font-size: 12px;
+}
+.rider-ach-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.rider-ach-main strong {
+  font-size: 38px;
+  font-weight: 850;
+  color: #1c1917;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.rider-ach-main span {
+  font-size: 13px;
+  color: #7c2d12;
+  font-weight: 600;
+}
+.rider-ach-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rider-ach-cell {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(251, 146, 60, 0.3);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.rider-ach-cell span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #7c2d12;
+}
+.rider-ach-cell b {
+  font-size: 19px;
+  font-weight: 800;
+  color: #1c1917;
+  font-variant-numeric: tabular-nums;
+}
+.rider-ach-cell b small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #78716c;
+}
+
+/* ==========================================================================
+   Welcome Gateway & Dedicated Role Auth Gate
+   ========================================================================== */
+.welcome-page,
+.role-gate {
+  min-height: 100dvh;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(255, 90, 31, 0.08), transparent 42%),
+    radial-gradient(circle at 88% 12%, rgba(245, 158, 11, 0.08), transparent 40%),
+    #faf9f7;
+  color: #1c1917;
+}
+.role-gate.is-rider {
+  background:
+    radial-gradient(circle at 15% 10%, rgba(16, 185, 129, 0.1), transparent 44%),
+    radial-gradient(circle at 86% 14%, rgba(37, 99, 235, 0.08), transparent 42%),
+    #f6f8fb;
+}
+.welcome-header {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 18px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.welcome-guest-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e7e5e4;
+  color: #44403c;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.welcome-guest-link:hover {
+  background: #fff5ef;
+  border-color: #f6b89a;
+  color: #c74013;
+  text-decoration: none;
+}
+
+.welcome-main {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 10px 28px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+.welcome-intro {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.welcome-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: #fff1e8;
+  color: #c74013;
+  font-size: 12px;
+  font-weight: 700;
+}
+.welcome-intro h1 {
+  font-size: clamp(26px, 3.6vw, 40px);
+  font-weight: 850;
+  margin: 0;
+  line-height: 1.18;
+}
+.welcome-intro p {
+  margin: 0;
+  color: #57534e;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.welcome-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.welcome-role-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: #ffffff;
+  border: 2px solid #ece7e1;
+  border-radius: 20px;
+  overflow: hidden;
+  padding: 0;
+  transition: transform 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+.welcome-role-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(28, 25, 23, 0.08);
+}
+.welcome-role-card.selected {
+  border-color: #ff5a1f;
+  box-shadow: 0 14px 34px rgba(255, 90, 31, 0.16);
+}
+.welcome-role-card.is-rider.selected {
+  border-color: #047857;
+  box-shadow: 0 14px 34px rgba(4, 120, 87, 0.15);
+}
+.welcome-role-cover {
+  position: relative;
+  height: 138px;
+  width: 100%;
+  overflow: hidden;
+}
+.welcome-role-badge {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1c1917;
+  font-size: 12px;
+  font-weight: 800;
+}
+.welcome-role-body {
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+.welcome-role-body h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #1c1917;
+}
+.welcome-role-body p {
+  margin: 0;
+  font-size: 13px;
+  color: #57534e;
+  line-height: 1.5;
+}
+.welcome-role-body ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.welcome-role-body li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #44403c;
+}
+.welcome-role-body li svg {
+  color: #16a34a;
+  flex-shrink: 0;
+}
+
+.welcome-auth-box {
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #e7e2dc;
+  border-radius: 22px;
+  padding: 26px 28px;
+  box-shadow: 0 12px 36px rgba(28, 25, 23, 0.06);
+}
+.welcome-auth-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.welcome-auth-head h2 {
+  margin: 6px 0 0;
+  font-size: 21px;
+  font-weight: 800;
+}
+.welcome-active-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #fff2ec;
+  color: #c74013;
+}
+.welcome-active-tag.is-rider {
+  background: #ecfdf5;
+  color: #047857;
+}
+.welcome-submode {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f5f2ed;
+  border: 1px solid #e7e2dc;
+}
+.welcome-submode button {
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #57534e;
+}
+.welcome-submode button[aria-pressed="true"] {
+  background: #ffffff;
+  color: #c74013;
+  box-shadow: 0 1px 4px rgba(28, 25, 23, 0.08);
+}
+.welcome-signed-in {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.welcome-signed-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.role-gate-main {
+  max-width: 1040px;
+  margin: 16px auto 0;
+  padding: 16px 28px 64px;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 28px;
+  align-items: center;
+}
+.role-gate-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.role-gate-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #fff1e8;
+  color: #c74013;
+  font-size: 12px;
+  font-weight: 750;
+}
+.role-gate.is-rider .role-gate-badge {
+  background: #ecfdf5;
+  color: #047857;
+}
+.role-gate-hero h1 {
+  font-size: clamp(26px, 3.2vw, 38px);
+  font-weight: 850;
+  line-height: 1.2;
+  margin: 0;
+}
+.role-gate-hero p {
+  margin: 0;
+  font-size: 14px;
+  color: #57534e;
+  line-height: 1.7;
+}
+.role-gate-card {
+  background: #ffffff;
+  border: 1px solid #e7e2dc;
+  border-radius: 22px;
+  padding: 26px;
+  box-shadow: 0 14px 40px rgba(28, 25, 23, 0.08);
+}
+
+/* ==========================================================================
+   Responsive Rules (Zero Horizontal Overflow)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .flagship-bento,
+  .merchant-overview-grid,
+  .merchant-settings-layout,
+  .role-gate-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .merchant-live-preview {
+    position: static;
+  }
+  .merchant-gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .welcome-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .portal-header-inner {
+    height: 57px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .portal-nav {
+    display: none;
+  }
+  .portal-main {
+    padding: 12px 12px calc(84px + env(safe-area-inset-bottom));
+  }
+  .portal-switcher span {
+    max-width: 68px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .consumer-header .portal-switcher {
+    padding: 6px 8px;
+    gap: 3px;
+  }
+  .consumer-header .portal-switcher span {
+    display: none;
+  }
+  .partner-entry-link span,
+  .rider-top-status em {
+    display: none;
+  }
+  .partner-entry-link {
+    padding: 7px;
+  }
+  .merchant-hero-content,
+  .rider-hero-content {
+    padding: 16px;
+  }
+  .merchant-gallery-grid,
+  .merchant-shortcuts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .welcome-header,
+  .welcome-main,
+  .role-gate-main {
+    padding-inline: 14px;
+  }
+  .welcome-auth-box,
+  .role-gate-card {
+    padding: 18px;
+  }
+}

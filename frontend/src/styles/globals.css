@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "./base.css";
 @import "./shop.css";
+@import "./portals.css";
 @theme inline {
   --font-sans:
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui,

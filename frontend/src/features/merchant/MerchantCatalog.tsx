@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { api } from "@/lib/api";
-import type { MerchantCatalog } from "@/types";
+import { LayoutGrid, List, Plus, SlidersHorizontal } from "lucide-react";
+import { api, money } from "@/lib/api";
+import type { MerchantCatalog, MerchantProduct } from "@/types";
+import { FoodImage } from "@/components/common/FoodImage";
+import { Switch } from "@/components/ui/Switch";
 import {
   COMMON_INGREDIENTS,
   parseIngredientsText,
@@ -42,6 +44,11 @@ export default function MerchantCatalogPanel({
   });
 
   const [category, setCategory] = useState("");
+  const [viewMode, setViewMode] = useState<"gallery" | "table">("gallery");
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
+  const editingProduct: MerchantProduct | null =
+    (catalogQuery.data?.products ?? []).find((p) => p.id === editingProductId) ??
+    null;
   const filteredProducts = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
     const list = (catalogQuery.data?.products ?? []).filter(
@@ -64,16 +71,47 @@ export default function MerchantCatalogPanel({
       className="merchant-panel-box"
     >
       <div className="merchant-toolbar">
-        <search>
-          <input
-            type="search"
-            aria-label="筛选本店菜品"
-            placeholder="按菜名、分类或标签筛选…"
-            value={catalogSearch}
-            onChange={(e) => setCatalogSearch(e.target.value)}
-            style={{ width: 260, padding: "8px 12px", fontSize: 13 }}
-          />
-        </search>
+        <div className="merchant-catalog-controls">
+          <search>
+            <input
+              type="search"
+              aria-label="筛选本店菜品"
+              placeholder="按菜名、分类或标签筛选…"
+              value={catalogSearch}
+              onChange={(e) => setCatalogSearch(e.target.value)}
+              style={{ width: 240, padding: "8px 12px", fontSize: 13 }}
+            />
+          </search>
+          <select
+            aria-label="筛选菜品分类"
+            className="merchant-cat-select"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="">全部分类</option>
+            {[
+              ...new Set(catalogQuery.data?.products.map((p) => p.category)),
+            ].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <div className="trend-switch" role="group" aria-label="菜单视图切换">
+            <button
+              type="button"
+              aria-pressed={viewMode === "gallery"}
+              onClick={() => setViewMode("gallery")}
+            >
+              <LayoutGrid size={14} /> 视觉画廊
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "table"}
+              onClick={() => setViewMode("table")}
+            >
+              <List size={14} /> 库存表格
+            </button>
+          </div>
+        </div>
         <button
           type="button"
           className="merchant-btn-primary"
@@ -83,19 +121,6 @@ export default function MerchantCatalogPanel({
           {showNewProduct ? "收起新增菜品" : "新增菜品"}
         </button>
       </div>
-
-      <select
-        aria-label="筛选菜品分类"
-        value={category}
-        onChange={(e) => setCategory(e.target.value)}
-      >
-        <option value="">全部分类</option>
-        {[...new Set(catalogQuery.data?.products.map((p) => p.category))].map(
-          (x) => (
-            <option key={x}>{x}</option>
-          ),
-        )}
-      </select>
       {showNewProduct && (
         <Overlay title="新增菜品" side close={() => setShowNewProduct(false)}>
           <form
@@ -281,6 +306,90 @@ export default function MerchantCatalogPanel({
         <div className="merchant-empty">正在读取本店菜单与库存…</div>
       ) : filteredProducts.length === 0 ? (
         <div className="merchant-empty">暂无匹配的菜品。</div>
+      ) : viewMode === "gallery" ? (
+        <div className="merchant-gallery-grid">
+          {filteredProducts.map((product) => {
+            const prices = product.skus.map((s) => s.price);
+            const minPrice = prices.length ? Math.min(...prices) : 0;
+            const totalAvailable = product.skus
+              .filter((s) => s.enabled !== false)
+              .reduce((sum, s) => sum + s.available, 0);
+            const lowStock = totalAvailable <= 5;
+            return (
+              <article
+                key={product.id}
+                className={`merchant-gallery-card ${product.active ? "" : "inactive"}`}
+              >
+                <div className="merchant-gallery-photo">
+                  <FoodImage
+                    productId={product.id}
+                    name={product.name}
+                    image={product.image}
+                  />
+                  <span className="merchant-gallery-cat">{product.category}</span>
+                  {!product.active && (
+                    <b className="merchant-gallery-off">已下架</b>
+                  )}
+                </div>
+                <div className="merchant-gallery-body">
+                  <div className="merchant-gallery-head">
+                    <h3>{product.name}</h3>
+                    <Switch
+                      checked={product.active}
+                      aria-label={`上下架${product.name}`}
+                      disabled={busy}
+                      onCheckedChange={() =>
+                        void mutate(
+                          async () => {
+                            await api(
+                              `/merchant/stores/${activeStore.id}/products/${product.id}`,
+                              {
+                                method: "PATCH",
+                                body: JSON.stringify({
+                                  name: product.name,
+                                  description: product.description,
+                                  category: product.category,
+                                  tags: product.tags.join(","),
+                                  image: product.image,
+                                  active: !product.active,
+                                  ingredientsKnown: product.ingredientsKnown,
+                                  ingredients: product.ingredients,
+                                }),
+                              },
+                            );
+                          },
+                          `菜品「${product.name}」已${product.active ? "下架" : "上架"}`,
+                        )
+                      }
+                    />
+                  </div>
+                  <p className="merchant-gallery-desc">{product.description}</p>
+                  <div className="merchant-gallery-meta">
+                    <strong className="merchant-gallery-price">
+                      {money(minPrice)}
+                      {product.skus.length > 1 && <small> 起</small>}
+                    </strong>
+                    <span
+                      className={`merchant-stock-pill ${lowStock ? "low" : ""}`}
+                    >
+                      {totalAvailable === 0
+                        ? "已售罄"
+                        : `可售 ${totalAvailable} 件 · ${product.skus.length} 规格`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="merchant-btn-secondary full"
+                    onClick={() => setEditingProductId(product.id)}
+                  >
+                    <SlidersHorizontal size={14} />
+                    编辑菜品 / 规格与库存
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       ) : (
         filteredProducts.map((product) => (
           <ProductBlock
@@ -291,6 +400,22 @@ export default function MerchantCatalogPanel({
             onMutate={(fn, msg) => mutate(fn, msg)}
           />
         ))
+      )}
+
+      {editingProduct && (
+        <Overlay
+          title={`管理「${editingProduct.name}」`}
+          side
+          close={() => setEditingProductId(null)}
+        >
+          <ProductBlock
+            key={editingProduct.id}
+            storeId={activeStore.id}
+            product={editingProduct}
+            busy={busy}
+            onMutate={(fn, msg) => mutate(fn, msg)}
+          />
+        </Overlay>
       )}
     </div>
   );

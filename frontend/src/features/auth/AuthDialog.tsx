@@ -1,11 +1,14 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import Dialog from "@/components/ui/AuthDialogFrame";
 import type { User } from "@/types";
+import type { Portal } from "./portal";
 import "@/styles/auth.css";
 
 type StoreInput = { storeName: string; category: string; description: string };
+export type AuthMode = "login" | "consumer" | "merchant" | "rider";
+
 export function StoreFields({
   value,
   onChange,
@@ -77,7 +80,10 @@ export async function authenticationResult(
           (!expectedUsername ||
             user.username === expectedUsername.trim().toLowerCase()) &&
           (path !== "/me/merchant-onboarding" || user.role === "MERCHANT") &&
-          (path !== "/me/rider-onboarding" || user.canDeliver === true)
+          (path !== "/me/rider-onboarding" &&
+          path !== "/auth/rider-registrations"
+            ? true
+            : user.canDeliver === true)
         )
           return user;
       } catch (verificationError) {
@@ -91,7 +97,7 @@ export async function authenticationResult(
       }
       throw new ApiError(
         "AUTH_RESULT_UNKNOWN",
-        path === "/me/rider-onboarding"
+        path === "/me/rider-onboarding" || path === "/auth/rider-registrations"
           ? "骑手开通结果待确认，请重新登录并查看骑手工作台"
           : path === "/me/merchant-onboarding"
             ? "开店结果待确认，请重新登录后查看商家工作台；再次开通不会重复创建店铺"
@@ -104,16 +110,22 @@ export async function authenticationResult(
   }
 }
 
-export default function AuthDialog({
-  onClose,
+export function AuthForm({
+  defaultMode = "login",
+  intent,
+  allowedModes = ["login", "consumer", "merchant", "rider"],
   onComplete,
   pending = false,
+  onModeChange,
 }: {
-  onClose: () => void;
-  onComplete: (user: User, notice: string) => void;
+  defaultMode?: AuthMode;
+  intent?: Portal;
+  allowedModes?: AuthMode[];
+  onComplete: (user: User, notice: string, targetIntent?: Portal) => void;
   pending?: boolean;
+  onModeChange?: (mode: AuthMode) => void;
 }) {
-  const [mode, setMode] = useState<"login" | "consumer" | "merchant">("login");
+  const [mode, setMode] = useState<AuthMode>(defaultMode);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -125,15 +137,22 @@ export default function AuthDialog({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const close = useCallback(() => {
-    if (!busy) onClose();
-  }, [busy, onClose]);
-  function choose(next: typeof mode) {
+
+  useEffect(() => {
+    setMode(defaultMode);
+    setPassword("");
+    setConfirm("");
+    setError("");
+  }, [defaultMode]);
+
+  function choose(next: AuthMode) {
     setMode(next);
     setPassword("");
     setConfirm("");
     setError("");
+    onModeChange?.(next);
   }
+
   async function submit() {
     if (busy || pending) return;
     setError("");
@@ -161,23 +180,32 @@ export default function AuthDialog({
               password,
               ...(mode === "merchant" ? store : {}),
             };
-      const user = await authenticationResult(
+      const endpoint =
         mode === "login"
           ? "/auth/sessions"
           : mode === "merchant"
             ? "/auth/merchant-registrations"
-            : "/auth/registrations",
-        body,
-        username,
-      );
-      onComplete(
-        user,
+            : mode === "rider"
+              ? "/auth/rider-registrations"
+              : "/auth/registrations";
+      const user = await authenticationResult(endpoint, body, username);
+      const nextIntent: Portal | undefined =
+        mode === "merchant"
+          ? "merchant"
+          : mode === "rider"
+            ? "rider"
+            : mode === "consumer"
+              ? "consumer"
+              : intent;
+      const notice =
         mode === "login"
           ? "登录成功"
           : mode === "merchant"
             ? "店铺已创建，请先添加菜品并开启营业"
-            : "注册成功，¥500 模拟余额已到账",
-      );
+            : mode === "rider"
+              ? "骑手账号已开通，随时可开启接单"
+              : "注册成功，¥500 模拟余额已到账";
+      onComplete(user, notice, nextIntent);
     } catch (e) {
       setError(e instanceof Error ? e.message : "提交未完成，请重试");
     } finally {
@@ -186,40 +214,61 @@ export default function AuthDialog({
       setBusy(false);
     }
   }
+
+  const tabMeta: Record<AuthMode, string> = {
+    login: "登录",
+    consumer: "食客注册",
+    merchant: "商家开店",
+    rider: "骑手注册",
+  };
+
+  const demoAccounts =
+    intent === "merchant"
+      ? ["merchant1", "merchant2"]
+      : intent === "consumer"
+        ? ["demo", "demo2"]
+        : ["demo", "demo2", "merchant1", "merchant2"];
+
+  const submitLabel =
+    mode === "login"
+      ? intent === "merchant"
+        ? "登录并进入商家主页"
+        : intent === "rider"
+          ? "登录并进入骑手主页"
+          : "开始点餐"
+      : mode === "merchant"
+        ? "注册并创建店铺"
+        : mode === "rider"
+          ? "一步注册成为骑手"
+          : "注册并开始点餐";
+
   return (
-    <Dialog
-      title={
-        mode === "login"
-          ? "欢迎来，好好吃饭。"
-          : mode === "merchant"
-            ? "注册商家账号"
-            : "注册新账号"
-      }
-      onClose={close}
-    >
-      <div className="auth-tabs">
-        {(
-          [
-            ["login", "登录"],
-            ["consumer", "用户注册"],
-            ["merchant", "商家注册"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={mode === id}
-            disabled={busy}
-            onClick={() => choose(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <>
+      {allowedModes.length > 1 && (
+        <div className="auth-tabs">
+          {allowedModes.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={mode === id}
+              disabled={busy}
+              onClick={() => choose(id)}
+            >
+              {tabMeta[id]}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="muted">
         {mode === "login"
-          ? "登录你的账号，继续今天的一餐。"
-          : "每个新账号获得一次 ¥500 模拟余额，点餐与开店共用账号。"}
+          ? intent === "merchant"
+            ? "登录后自动直达你的商家经营主页，管理订单与菜单。"
+            : intent === "rider"
+              ? "登录后直达骑手配送主页；普通账号也可一键开通骑手。"
+              : "登录你的账号，系统将自动进入对应身份主页。"
+          : mode === "rider"
+            ? "一步创建账号并开通骑手资格，同步获赠 ¥500 模拟点餐余额。"
+            : "每个新账号获得一次 ¥500 模拟余额，食客、商家与骑手身份共用账号。"}
       </p>
       <form
         className="login-form auth-form"
@@ -252,6 +301,7 @@ export default function AuthDialog({
               maxLength={32}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
+              placeholder={mode === "rider" ? "例如：极速小哥" : "例如：小禾"}
             />
           </label>
         )}
@@ -294,24 +344,20 @@ export default function AuthDialog({
             <LoaderCircle className="spin" size={18} />
           ) : (
             <>
-              {mode === "login"
-                ? "开始点餐"
-                : mode === "merchant"
-                  ? "注册并创建店铺"
-                  : "注册并开始点餐"}
+              {submitLabel}
               <ArrowRight size={17} />
             </>
           )}
         </button>
       </form>
       {mode === "login" && (
-        <details className="auth-demo">
+        <details className="auth-demo" open={intent === "merchant"}>
           <summary>使用项目演示账号</summary>
           <p className="muted">
             默认密码 chilema123 · 本机修改过时以实际密码为准
           </p>
           <div className="demo-merchant-quick">
-            {["demo", "demo2", "merchant1", "merchant2"].map((name) => (
+            {demoAccounts.map((name) => (
               <button
                 key={name}
                 type="button"
@@ -322,15 +368,59 @@ export default function AuthDialog({
                 }}
               >
                 {name === "merchant1"
-                  ? "merchant1（一碗好饭）"
+                  ? "merchant1（一碗好饭 · 商家）"
                   : name === "merchant2"
-                    ? "merchant2（青禾轻食）"
+                    ? "merchant2（青禾轻食 · 商家）"
                     : name}
               </button>
             ))}
           </div>
         </details>
       )}
+    </>
+  );
+}
+
+export default function AuthDialog({
+  onClose,
+  onComplete,
+  pending = false,
+  defaultMode = "login",
+  intent,
+}: {
+  onClose: () => void;
+  onComplete: (user: User, notice: string, targetIntent?: Portal) => void;
+  pending?: boolean;
+  defaultMode?: AuthMode;
+  intent?: Portal;
+}) {
+  const [mode, setMode] = useState<AuthMode>(defaultMode);
+  const close = useCallback(() => {
+    onClose();
+  }, [onClose]);
+
+  const title =
+    mode === "login"
+      ? intent === "merchant"
+        ? "登录商家主页"
+        : intent === "rider"
+          ? "登录骑手主页"
+          : "欢迎来，好好吃饭。"
+      : mode === "merchant"
+        ? "注册商家账号"
+        : mode === "rider"
+          ? "一步注册成为骑手"
+          : "注册新账号";
+
+  return (
+    <Dialog title={title} onClose={close}>
+      <AuthForm
+        defaultMode={defaultMode}
+        intent={intent}
+        onModeChange={setMode}
+        onComplete={onComplete}
+        pending={pending}
+      />
     </Dialog>
   );
 }

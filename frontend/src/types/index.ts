@@ -203,3 +203,33 @@ export type MerchantAuditLog = {
   summary: string;
   createdAt: string;
 };
+export type MerchantDailyPoint = {
+  date: string;
+  fullDate: string;
+  paidOrders: number;
+  paidRevenue: number;
+};
+export type MerchantTopProduct = {
+  id: number;
+  name: string;
+  image: string;
+  category: string;
+  minPrice: number;
+  totalAvailable: number;
+  sales30d: number;
+  lowStock: boolean;
+};
+export type MerchantAnalytics = {
+  days: number;
+  dailyTrend: MerchantDailyPoint[];
+  topProducts: MerchantTopProduct[];
+  statusBreakdown: {
+    pendingAccept: number;
+    preparing: number;
+    readyForPickup: number;
+    delivering: number;
+    openIssues: number;
+    todayOrders: number;
+    todayRevenue: number;
+  };
+};

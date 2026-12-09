@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Eye } from "lucide-react";
 import { api, timestamp } from "@/lib/api";
-import type { MerchantAuditLog } from "@/types";
+import { StoreCard } from "@/features/catalog/StoreCard";
+import type { MerchantAuditLog, Store } from "@/types";
 import { fenToYuanInput, parseYuanToFen } from "./shared";
 import type { MerchantTabProps } from "./shared";
 import { ImagePicker } from "@/components/common/ImagePicker";
@@ -50,12 +52,30 @@ export default function MerchantSettings({
     enabled: activeStoreId > 0,
   });
 
+  const previewStore: Store = {
+    ...activeStore,
+    name: stName.trim() || activeStore.name,
+    category: stCategory.trim() || activeStore.category,
+    description: stDesc.trim() || activeStore.description,
+    image: stImage || activeStore.image,
+    open: stOpen,
+    deliveryFee: parseYuanToFen(stDeliveryYuan) ?? activeStore.deliveryFee,
+    packagingFee: parseYuanToFen(stPackagingYuan) ?? activeStore.packagingFee,
+    minSpend: parseYuanToFen(stMinSpendYuan) ?? activeStore.minSpend,
+    discountThreshold:
+      parseYuanToFen(stThresholdYuan) ?? activeStore.discountThreshold,
+    discountAmount:
+      parseYuanToFen(stDiscountYuan) ?? activeStore.discountAmount,
+    etaMinutes: Number(stEta) || activeStore.etaMinutes,
+  };
+
   return (
     <div
       role="tabpanel"
       aria-labelledby="merchant-tab-settings"
-      className="merchant-panel-box"
+      className="merchant-panel-box merchant-settings-layout"
     >
+      <div className="merchant-settings-forms">
       <form
         className="merchant-form-panel"
         onSubmit={(e) => {
@@ -72,20 +92,23 @@ export default function MerchantSettings({
           }, "新订单配送设置已保存");
         }}
       >
-        <h3>骑手取餐</h3>
-        <label>
-          门店取餐点
-          <input
-            value={pickupPoint}
-            maxLength={200}
-            required
-            placeholder="例如：东门一楼 3 号取餐窗"
-            onChange={(e) => setPickupPoint(e.target.value)}
-          />
-        </label>
-        <button disabled={busy} className="merchant-btn-primary">
-          保存配送设置
-        </button>
+        <h3>骑手取餐设置</h3>
+        <div className="merchant-pickup-inline">
+          <div className="merchant-field">
+            <label htmlFor="st-pickup">门店取餐点</label>
+            <input
+              id="st-pickup"
+              value={pickupPoint}
+              maxLength={200}
+              required
+              placeholder="例如：东门一楼 3 号取餐窗"
+              onChange={(e) => setPickupPoint(e.target.value)}
+            />
+          </div>
+          <button disabled={busy} className="merchant-btn-primary">
+            保存配送设置
+          </button>
+        </div>
       </form>
       <form
         className="merchant-form-panel"
@@ -180,8 +203,8 @@ export default function MerchantSettings({
               required
             />
           </div>
+          <h3 className="merchant-form-subhead">费用与满减策略</h3>
           <div className="merchant-field">
-            <h3>费用与满减策略</h3>
             <label htmlFor="st-delivery">配送费（元/单）</label>
             <input
               id="st-delivery"
@@ -265,8 +288,28 @@ export default function MerchantSettings({
           </button>
         </div>
       </form>
+      </div>
 
-      <section className="merchant-form-panel" aria-label="维护审计记录">
+      <aside className="merchant-live-preview" aria-label="顾客端实时预览">
+        <div className="merchant-preview-head">
+          <span>
+            <Eye size={15} />
+            顾客端实时预览
+          </span>
+          <small>修改左侧内容，右侧所见即所得</small>
+        </div>
+        <div className="merchant-preview-stage" aria-hidden="true">
+          <StoreCard store={previewStore} />
+        </div>
+        <p className="merchant-preview-tip">
+          取餐点：{pickupPoint || "门店取餐柜台"} · 保存后立即同步给食客端与骑手端。
+        </p>
+      </aside>
+
+      <section
+        className="merchant-form-panel merchant-settings-audit"
+        aria-label="维护审计记录"
+      >
         <h3>最近维护审计记录</h3>
         {auditsQuery.isPending ? (
           <p className="hint">正在读取审计记录…</p>

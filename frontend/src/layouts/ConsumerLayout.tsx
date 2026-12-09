@@ -1,7 +1,6 @@
 import { Tooltip } from "@/components/ui/primitives";
 import { lazy, Suspense, useEffect } from "react";
-import { Outlet, NavLink, useLocation } from "react-router";
-import * as Menu from "@radix-ui/react-dropdown-menu";
+import { Link, Outlet, NavLink, useLocation } from "react-router";
 import { motion } from "motion/react";
 import {
   Utensils,
@@ -13,8 +12,12 @@ import {
   Receipt,
   UserRound,
   House,
+  Store,
 } from "lucide-react";
 import { useShop } from "@/features/cart/ShopContext";
+import { PortalSwitcher } from "@/components/common/PortalSwitcher";
+import { AccountMenu } from "@/components/common/AccountMenu";
+import { rememberPortal } from "@/features/auth/portal";
 import { promoText } from "@/features/cart/PromoProgressBar";
 import { CartPanel } from "@/features/cart/CartPanel";
 import { AddressBook } from "@/features/address/AddressBook";
@@ -36,42 +39,7 @@ const AssistantDrawer = lazy(() =>
 import { AssistantSessionProvider } from "@/features/assistant/useAssistantSession";
 import { Overlay, Confirmation } from "@/components/ui/Overlay";
 import { money } from "@/lib/api";
-import MerchantOnboarding from "@/features/auth/MerchantOnboardingDialog";
-function AccountMenu() {
-  const s = useShop(),
-    u = s.user!;
-  const item = (text: string, go: () => void) => (
-    <Menu.Item onSelect={go}>{text}</Menu.Item>
-  );
-  return (
-    <Menu.Root>
-      <Menu.Trigger aria-label="账户菜单" className="avatar-menu">
-        <b>{u.displayName?.slice(0, 1) || "我"}</b>
-        <span>{u.displayName}</span>
-        <ChevronDown size={14} />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content align="end" sideOffset={8} className="menu-pop">
-          {item(
-            "模拟钱包 " + (s.wallet.data ? money(s.wallet.data.balance) : ""),
-            () => s.navigate("/wallet"),
-          )}
-          {item("我的偏好", () => s.navigate("/profile"))}
-          {item("收货地址管理", () => s.navigate("/account?tab=addresses"))}
-          {item("我的卡券", () => s.navigate("/account?tab=coupons"))}
-          <Menu.Separator />
-          {u.role === "MERCHANT"
-            ? item("商家工作台", () => s.navigate("/merchant/orders"))
-            : item("我要开店", () => s.openSheet("onboard"))}
-          {item(u.canDeliver ? "骑手工作台" : "开通骑手", () =>
-            s.navigate("/rider"),
-          )}
-          {item("退出登录", () => void s.auth.logout())}
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
+
 function Shell() {
   const s = useShop(),
     { pathname } = useLocation(),
@@ -125,13 +93,17 @@ function Shell() {
           <button
             className="wordmark"
             aria-label="吃了吗首页"
-            onClick={() => s.navigate("/")}
+            onClick={() => {
+              if (s.user) rememberPortal(s.user.id, "consumer");
+              s.navigate("/");
+            }}
           >
             <b>
               <Utensils size={22} />
             </b>
             <span>吃了吗</span>
           </button>
+          <PortalSwitcher current="consumer" />
           <button
             className="address-pill"
             onClick={() => s.openSheet("address")}
@@ -198,13 +170,19 @@ function Shell() {
           {s.user ? (
             <AccountMenu />
           ) : (
-            <button
-              className="primary login-trigger"
-              aria-label="登录 / 开始点餐"
-              onClick={() => s.openSheet("auth")}
-            >
-              登录<span> / 开始点餐</span>
-            </button>
+            <>
+              <Link to="/welcome" className="partner-entry-link">
+                <Store size={14} />
+                <span>商家 / 骑手入口</span>
+              </Link>
+              <button
+                className="primary login-trigger"
+                aria-label="登录 / 开始点餐"
+                onClick={() => s.openSheet("auth")}
+              >
+                登录<span> / 开始点餐</span>
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -260,15 +238,6 @@ function Shell() {
         )}
         {s.sheet === "search" && <CommandSearchModal />}
         {s.sheet === "assistant" && s.user && <AssistantDrawer />}
-        {s.sheet === "onboard" && s.user && (
-          <MerchantOnboarding
-            onClose={() => s.setSheet(null)}
-            onComplete={(user, msg) => {
-              s.auth.complete(user, msg);
-              s.navigate("/merchant/catalog");
-            }}
-          />
-        )}
         {s.product && <SkuDrawer key={s.product.id} product={s.product} />}
       </Suspense>
       {s.switchRequest && (

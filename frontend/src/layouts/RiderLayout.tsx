@@ -1,12 +1,16 @@
-import { Link, Outlet } from "react-router";
+import { Outlet, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Bike } from "lucide-react";
+import { Utensils } from "lucide-react";
 import { useShop } from "@/features/cart/ShopContext";
+import { PortalSwitcher } from "@/components/common/PortalSwitcher";
+import { AccountMenu } from "@/components/common/AccountMenu";
+import { rememberPortal } from "@/features/auth/portal";
 import type { RiderProfile } from "@/features/rider/types";
 import { api } from "@/lib/api";
 
 export default function RiderLayout() {
   const { user } = useShop();
+  const navigate = useNavigate();
   const profile = useQuery({
     queryKey: ["rider", user?.id, "profile"],
     queryFn: ({ signal }) => api<RiderProfile>("/rider/me", { signal }),
@@ -14,39 +18,48 @@ export default function RiderLayout() {
     refetchInterval: 10000,
     refetchOnWindowFocus: "always",
   });
-  const name = user?.displayName || user?.username;
+
+  const online = !!profile.data?.acceptingTasks;
+
   return (
-    <div className="rider-layout">
-      <header className="rider-topbar">
-        <div className="rider-topbar-inner">
-          <div className="rider-brand">
-            <span className="rider-mark">
-              <Bike aria-hidden="true" size={23} />
-            </span>
-            <strong>吃了吗</strong>
-            <span className="rider-brand-tail">骑手配送端</span>
+    <div className="portal-shell is-rider rider-layout">
+      <header className="portal-header is-rider">
+        <div className="portal-header-inner">
+          <div className="portal-header-left">
+            <button
+              type="button"
+              className="wordmark"
+              aria-label="吃了吗骑手主页"
+              onClick={() => {
+                if (user) rememberPortal(user.id, "rider");
+                navigate("/rider");
+              }}
+            >
+              <b>
+                <Utensils size={20} />
+              </b>
+              <span>吃了吗</span>
+            </button>
+            <PortalSwitcher current="rider" />
           </div>
-          <div className="rider-identity">
-            <span className="rider-avatar" title={name} aria-label={name}>
-              {name?.slice(0, 1)}
-              {user?.canDeliver && (
-                <i
-                  className={profile.data?.acceptingTasks ? "online" : ""}
-                  aria-label={
-                    profile.data?.acceptingTasks ? "接单中" : "休息中"
-                  }
-                />
-              )}
-            </span>
-            <span className="rider-nickname">{name}</span>
-            <Link to="/" aria-label="返回点餐商城">
-              <span>返回点餐商城</span>
-              <ArrowUpRight size={16} />
-            </Link>
+          <div className="portal-header-right">
+            {user?.canDeliver && (
+              <span
+                className={`rider-top-status ${online ? "online" : ""}`}
+                aria-label={online ? "接单中" : "休息中"}
+              >
+                <i />
+                {online ? "接单中" : "休息中"}
+                {!!profile.data?.openHallCount && (
+                  <em>· 大厅 {profile.data.openHallCount} 单</em>
+                )}
+              </span>
+            )}
+            <AccountMenu />
           </div>
         </div>
       </header>
-      <main className="rider-main">
+      <main className="portal-main rider-portal-main">
         <Outlet context={profile} />
       </main>
     </div>

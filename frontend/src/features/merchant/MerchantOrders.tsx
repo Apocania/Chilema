@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChefHat, MapPin, RefreshCw, Truck } from "lucide-react";
 import { api, money, timestamp } from "@/lib/api";
+import { FoodImage } from "@/components/common/FoodImage";
 import type { Order } from "@/types";
 import { deliveryLabel } from "@/lib/delivery";
 import type { MerchantTabProps } from "./shared";
@@ -191,14 +192,25 @@ export default function MerchantOrders({
                     )}
                     <div className="merchant-order-items">
                       {order.snapshot.items.map((item) => (
-                        <div className="merchant-order-item" key={item.skuId}>
+                        <div className="merchant-order-item kds-item" key={item.skuId}>
+                          <div className="merchant-order-thumb">
+                            <FoodImage
+                              productId={item.productId}
+                              name={item.name}
+                              image={item.image}
+                            />
+                          </div>
                           <span>
                             <strong>{item.name}</strong>
                             <small>
                               {item.skuName} ×{item.quantity} ·{" "}
                               {money(item.price * item.quantity)}
-                              {item.note ? ` · 备注：${item.note}` : ""}
                             </small>
+                            {item.note && (
+                              <em className="merchant-note-pill">
+                                备注：{item.note}
+                              </em>
+                            )}
                           </span>
                         </div>
                       ))}

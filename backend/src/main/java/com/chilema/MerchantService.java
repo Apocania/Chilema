@@ -225,6 +225,8 @@ public class MerchantService implements CatalogManagement {
       throw new ApiException(409, "STORE_NOT_READY", "请先添加至少一款上架且有库存的餐品，再开启营业");
     if (!"MERCHANT".equals(request.fulfillmentMode()))
       throw new ApiException(400, "INVALID_FULFILLMENT_MODE", "门店订单由商家接单");
+    boolean autoAccept =
+        request.autoAccept() != null ? request.autoAccept() : bool(before, "auto_accept");
     db.updateStore(
         map(
             "id",
@@ -239,6 +241,8 @@ public class MerchantService implements CatalogManagement {
             request.description().trim(),
             "open",
             request.open(),
+            "autoAccept",
+            autoAccept,
             "deliveryFee",
             request.deliveryFee(),
             "packagingFee",
@@ -258,8 +262,9 @@ public class MerchantService implements CatalogManagement {
         "STORE",
         String.valueOf(storeId),
         String.format(
-            "更新店铺设置：营业=%s，配送=%s，包装=%s，起送=%s",
+            "更新店铺设置：营业=%s，自动接单=%s，配送=%s，包装=%s，起送=%s",
             request.open() ? "营业中" : "休息中",
+            autoAccept ? "开启" : "关闭",
             formatFen(request.deliveryFee()),
             formatFen(request.packagingFee()),
             formatFen(request.minSpend())));

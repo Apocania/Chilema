@@ -108,6 +108,7 @@ export default function MerchantPanel({
             description: activeStore.description,
             image: activeStore.image,
             open: !activeStore.open,
+            autoAccept: !!activeStore.autoAccept,
             deliveryFee: activeStore.deliveryFee,
             packagingFee: activeStore.packagingFee,
             minSpend: activeStore.minSpend,
@@ -119,6 +120,36 @@ export default function MerchantPanel({
         });
       },
       activeStore.open ? "店铺已设为休息中" : "店铺已恢复营业",
+    );
+  };
+
+  const toggleAutoAccept = () => {
+    if (!activeStore) return;
+    const next = !activeStore.autoAccept;
+    void mutate(
+      async () => {
+        await api(`/merchant/stores/${activeStore.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: activeStore.name,
+            category: activeStore.category,
+            description: activeStore.description,
+            image: activeStore.image,
+            open: activeStore.open,
+            autoAccept: next,
+            deliveryFee: activeStore.deliveryFee,
+            packagingFee: activeStore.packagingFee,
+            minSpend: activeStore.minSpend,
+            discountThreshold: activeStore.discountThreshold,
+            discountAmount: activeStore.discountAmount,
+            etaMinutes: activeStore.etaMinutes,
+            fulfillmentMode: "MERCHANT",
+          }),
+        });
+      },
+      next
+        ? "已开启自动接单：顾客付款后将自动进入待备餐"
+        : "已关闭自动接单：新订单需手动确认接单",
     );
   };
 
@@ -173,6 +204,7 @@ export default function MerchantPanel({
         busy={busy}
         onSelectStore={setSelectedStoreId}
         onToggleOpen={toggleStoreOpen}
+        onToggleAutoAccept={toggleAutoAccept}
         onGoOrders={() => setTab("orders")}
       />
 

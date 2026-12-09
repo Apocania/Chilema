@@ -19,6 +19,7 @@ export function MerchantHeroBento({
   busy,
   onSelectStore,
   onToggleOpen,
+  onToggleAutoAccept,
   onGoOrders,
 }: {
   activeStore: MerchantStore;
@@ -27,6 +28,7 @@ export function MerchantHeroBento({
   busy: boolean;
   onSelectStore: (id: number) => void;
   onToggleOpen: () => void;
+  onToggleAutoAccept: () => void;
   onGoOrders: () => void;
 }) {
   const b = analytics?.statusBreakdown;
@@ -61,6 +63,9 @@ export function MerchantHeroBento({
             >
               {activeStore.open ? "营业中" : "已打烊"}
             </span>
+            {activeStore.autoAccept && (
+              <span className="merchant-hero-pill promo">自动接单中</span>
+            )}
             {stores.length > 1 && (
               <select
                 className="merchant-hero-select"
@@ -96,6 +101,15 @@ export function MerchantHeroBento({
                   onCheckedChange={onToggleOpen}
                 />
                 <span>{activeStore.open ? "营业中" : "已打烊"}</span>
+              </label>
+              <label className="merchant-hero-switch">
+                <Switch
+                  checked={!!activeStore.autoAccept}
+                  aria-label="自动接单"
+                  disabled={busy}
+                  onCheckedChange={onToggleAutoAccept}
+                />
+                <span>{activeStore.autoAccept ? "自动接单开" : "自动接单关"}</span>
               </label>
               <Link
                 to={`/store/${activeStore.id}`}

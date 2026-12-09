@@ -1,0 +1,2 @@
+ALTER TABLE stores
+  ADD COLUMN auto_accept BOOLEAN NOT NULL DEFAULT FALSE AFTER is_open;

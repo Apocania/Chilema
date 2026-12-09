@@ -159,6 +159,14 @@ public class OrderService {
     if (order.get("coupon_id") != null) db.couponState(n(order, "coupon_id"), "USED", orderId);
     db.historyEvent(orderId, "PAID", "模拟钱包付款成功，等待店铺接单");
     event(orderId, "order.paid");
+    var store = db.store(n(order, "store_id"));
+    if (store != null
+        && bool(store, "auto_accept")
+        && "RIDER".equals(s(order, "delivery_mode"))) {
+      db.fulfillment(orderId, "ACCEPTED", -1);
+      db.historyEvent(orderId, "ACCEPTED", "门店已自动接单，准备制作餐品");
+      event(orderId, "order.status_changed");
+    }
     shop.record(
         user,
         "PAYMENT_COMPLETED",

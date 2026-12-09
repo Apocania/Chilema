@@ -50,6 +50,8 @@ public class CatalogService {
         s(row, "image"),
         "open",
         bool(row, "is_open"),
+        "autoAccept",
+        bool(row, "auto_accept"),
         "deliveryFee",
         n(row, "delivery_fee"),
         "packagingFee",

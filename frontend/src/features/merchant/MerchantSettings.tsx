@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Eye } from "lucide-react";
+import { Eye, Zap } from "lucide-react";
 import { api, timestamp } from "@/lib/api";
 import { StoreCard } from "@/features/catalog/StoreCard";
+import { Switch } from "@/components/ui/Switch";
 import type { MerchantAuditLog, Store } from "@/types";
 import { fenToYuanInput, parseYuanToFen } from "./shared";
 import type { MerchantTabProps } from "./shared";
@@ -22,6 +23,7 @@ export default function MerchantSettings({
   const [stCategory, setStCategory] = useState("");
   const [stDesc, setStDesc] = useState("");
   const [stOpen, setStOpen] = useState(true);
+  const [stAutoAccept, setStAutoAccept] = useState(false);
   const [stDeliveryYuan, setStDeliveryYuan] = useState("0");
   const [stPackagingYuan, setStPackagingYuan] = useState("0");
   const [stMinSpendYuan, setStMinSpendYuan] = useState("0");
@@ -37,13 +39,19 @@ export default function MerchantSettings({
     setStCategory(activeStore.category);
     setStDesc(activeStore.description);
     setStOpen(activeStore.open);
+    setStAutoAccept(!!activeStore.autoAccept);
     setStDeliveryYuan(fenToYuanInput(activeStore.deliveryFee));
     setStPackagingYuan(fenToYuanInput(activeStore.packagingFee));
     setStMinSpendYuan(fenToYuanInput(activeStore.minSpend));
     setStThresholdYuan(fenToYuanInput(activeStore.discountThreshold));
     setStDiscountYuan(fenToYuanInput(activeStore.discountAmount));
     setStEta(String(activeStore.etaMinutes));
-  }, [activeStore?.id, activeStore?.version, activeStore?.open]);
+  }, [
+    activeStore?.id,
+    activeStore?.version,
+    activeStore?.open,
+    activeStore?.autoAccept,
+  ]);
 
   const auditsQuery = useQuery({
     queryKey: ["merchant-audits", user.id, activeStoreId],
@@ -148,6 +156,7 @@ export default function MerchantSettings({
                 description: stDesc.trim(),
                 image: stImage,
                 open: stOpen,
+                autoAccept: stAutoAccept,
                 deliveryFee,
                 packagingFee,
                 minSpend,
@@ -268,6 +277,25 @@ export default function MerchantSettings({
             </div>
           </div>
           <div className="merchant-field full">
+            <label className="merchant-switch-card">
+              <div className="merchant-switch-copy">
+                <strong>
+                  <Zap size={14} />
+                  自动接单
+                </strong>
+                <span>
+                  开启后，顾客完成付款将自动接单并直接进入备餐环节；后厨制作、出餐与骑手配送流程保持不变。
+                </span>
+              </div>
+              <Switch
+                checked={stAutoAccept}
+                aria-label="开启自动接单"
+                disabled={busy}
+                onCheckedChange={setStAutoAccept}
+              />
+            </label>
+          </div>
+          <div className="merchant-field full">
             <label htmlFor="st-desc">店铺简介</label>
             <textarea
               id="st-desc"
@@ -302,7 +330,9 @@ export default function MerchantSettings({
           <StoreCard store={previewStore} />
         </div>
         <p className="merchant-preview-tip">
-          取餐点：{pickupPoint || "门店取餐柜台"} · 保存后立即同步给食客端与骑手端。
+          取餐点：{pickupPoint || "门店取餐柜台"} ·{" "}
+          {stAutoAccept ? "已开启自动接单" : "人工确认接单"} ·
+          保存后立即同步给食客端与骑手端。
         </p>
       </aside>
 

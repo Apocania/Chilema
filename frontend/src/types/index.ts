@@ -13,6 +13,7 @@ export type Store = {
   description: string;
   image: string;
   open: boolean;
+  autoAccept?: boolean;
   deliveryFee: number;
   packagingFee: number;
   monthlySales?: number;

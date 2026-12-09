@@ -196,7 +196,7 @@ public interface Db {
 
   @Update(
       "UPDATE stores SET name=#{name},category=#{category},description=#{description},"
-          + "is_open=#{open},delivery_fee=#{deliveryFee},packaging_fee=#{packagingFee},"
+          + "is_open=#{open},auto_accept=#{autoAccept},delivery_fee=#{deliveryFee},packaging_fee=#{packagingFee},"
           + "min_spend=#{minSpend},discount_threshold=#{discountThreshold},"
           + "discount_amount=#{discountAmount},eta_minutes=#{etaMinutes},image=COALESCE(#{image},image),"
           + "pickup_point=COALESCE(NULLIF(TRIM(pickup_point),''),DEFAULT(pickup_point)),"

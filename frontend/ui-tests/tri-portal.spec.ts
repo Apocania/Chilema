@@ -260,7 +260,7 @@ test("通过 /welcome 一步注册成为骑手后自动直达骑手旗舰主页�
   await expect(page).toHaveURL(/\/rider$/);
   expect(state.lastRegPath()).toBe("/auth/rider-registrations");
   await expect(
-    page.getByRole("heading", { name: "骑手工作台" }),
+    page.getByRole("heading", { name: "骑手配送大厅" }),
   ).toBeVisible();
   await expect(page.getByText("今日跑单战绩")).toBeVisible();
   expect(
@@ -270,3 +270,74 @@ test("通过 /welcome 一步注册成为骑手后自动直达骑手旗舰主页�
   ).toBe(true);
 });
 
+test("商家设置页全宽双栏排版、自动接单开关生效，且账户菜单无冗余工作台入口", async ({
+  page,
+}) => {
+  let savedAutoAccept: boolean | undefined;
+  await mockTriPortal(page);
+  await page.route("**/api/v1/merchant/stores/1", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON() as { autoAccept?: boolean };
+      savedAutoAccept = body.autoAccept;
+      return route.fulfill({
+        json: {
+          id: 1,
+          name: "一碗好饭",
+          category: "家常菜",
+          description: "现炒热饭",
+          image: "rice",
+          open: true,
+          autoAccept: !!body.autoAccept,
+          deliveryFee: 300,
+          packagingFee: 100,
+          minSpend: 1500,
+          discountThreshold: 3000,
+          discountAmount: 500,
+          etaMinutes: 25,
+          fulfillmentMode: "MERCHANT",
+          version: 2,
+        },
+      });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/welcome?role=merchant");
+  await page.getByLabel("账号", { exact: true }).fill("merchant1");
+  await page.getByLabel("密码", { exact: true }).fill("chilema123");
+  await page.getByRole("button", { name: "登录并进入商家主页" }).click();
+  await expect(page).toHaveURL(/\/merchant\/overview$/);
+
+  // AccountMenu should not contain legacy workbench links
+  await page.getByRole("button", { name: "账户菜单" }).click();
+  await expect(page.getByRole("menuitem", { name: /我的钱包/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "商家工作台" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "骑手工作台" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Navigate to Settings tab and verify full-width 2-column layout + auto-accept toggle
+  await page.getByRole("tab", { name: "店铺设置与审计" }).click();
+  await expect(page.getByRole("heading", { name: "基础信息与封面图" })).toBeVisible();
+  const autoSwitch = page.getByRole("switch", { name: "开启自动接单" });
+  await expect(autoSwitch).toBeVisible();
+  await autoSwitch.click();
+  await page.getByRole("button", { name: "保存店铺设置" }).click();
+  await expect.poll(() => savedAutoAccept).toBe(true);
+
+  // On desktop viewport, forms and live preview must be side-by-side (grid), not stacked
+  const width = page.viewportSize()?.width ?? 1280;
+  if (width >= 1120) {
+    const layoutCheck = await page.evaluate(() => {
+      const forms = document.querySelector(".merchant-settings-forms")?.getBoundingClientRect();
+      const preview = document.querySelector(".merchant-live-preview")?.getBoundingClientRect();
+      const audit = document.querySelector(".merchant-settings-audit")?.getBoundingClientRect();
+      const panel = document.querySelector(".merchant-settings-layout")?.getBoundingClientRect();
+      return {
+        sideBySide: !!forms && !!preview && preview.left >= forms.right - 2,
+        auditFullWidth: !!audit && !!panel && audit.width >= panel.width - 4,
+      };
+    });
+    expect(layoutCheck.sideBySide).toBe(true);
+    expect(layoutCheck.auditFullWidth).toBe(true);
+  }
+});

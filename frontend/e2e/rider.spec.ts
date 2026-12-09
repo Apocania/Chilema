@@ -121,11 +121,7 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
     );
     await write(seller.request, "PATCH", storePath, settings);
     const merchant = await seller.newPage();
-    await merchant.goto("/");
-    await merchant.getByRole("button", { name: "账户菜单" }).click();
-    await merchant
-      .getByRole("menuitem", { name: "商家工作台", exact: true })
-      .click();
+    await merchant.goto("/merchant/overview");
     await write(buyer.request, "POST", "/auth/registrations", {
       username: "buyer_" + suffix,
       displayName: "验收买家",
@@ -184,15 +180,13 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
       displayName: "验收骑手",
       password,
     });
-    await page.goto("/");
-    await page.getByRole("button", { name: "账户菜单" }).click();
-    await page.getByRole("menuitem", { name: "开通骑手", exact: true }).click();
+    await page.goto("/rider");
     await page.getByLabel("当前密码").fill(password);
     await page
       .getByRole("button", { name: "确认开通骑手", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "骑手工作台" }),
+      page.getByRole("heading", { name: "骑手配送大厅" }),
     ).toBeVisible();
     const hallCard = page.getByRole("article").filter({ hasText: storeName });
     await expect(
@@ -257,7 +251,7 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
     const active = page.getByRole("article");
     await expect(active).toHaveCount(1);
     await expect(
-      active.getByRole("figure", { name: "模拟导航路线" }),
+      active.getByRole("figure", { name: "配送导航路线" }),
     ).toHaveClass(/pickup-leg/);
     await expect(active).toContainText("接单已用");
     await expect(
@@ -306,7 +300,7 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
       await expect(recover).toHaveCount(0);
     }
     await expect(
-      active.getByRole("figure", { name: "模拟导航路线" }),
+      active.getByRole("figure", { name: "配送导航路线" }),
     ).toHaveClass(/delivery-leg/);
     await expect(active).toContainText("取餐已用");
     await expect(
@@ -326,7 +320,7 @@ test("商家出餐后骑手领取、核对规格、上报异常并送达，买�
     await page.getByRole("button", { name: "上报异常" }).click();
     await expect(page.getByRole("button", { name: "确认送达" })).toBeDisabled();
     await expect(
-      active.getByRole("figure", { name: "模拟导航路线" }),
+      active.getByRole("figure", { name: "配送导航路线" }),
     ).toHaveClass(/interrupted/);
     await merchant.getByRole("button", { name: "刷新订单" }).click();
     await merchant.getByLabel("处理结果").fill("收件人已在门口");

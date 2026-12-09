@@ -187,7 +187,7 @@ export default function CheckoutPage() {
                 报价剩余 <Countdown until={q.expiresAt} />
               </p>
               <p>
-                模拟钱包余额{" "}
+                钱包余额{" "}
                 {s.wallet.data ? money(s.wallet.data.balance) : "读取中"}
               </p>
               {short > 0 && <p className="warning">余额还差 {money(short)}</p>}

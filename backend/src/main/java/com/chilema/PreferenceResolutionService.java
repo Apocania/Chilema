@@ -92,7 +92,7 @@ public class PreferenceResolutionService {
               .plusSeconds(n(snapshot, "etaMinutes") * 60)
               .isAfter(Instant.parse(arrival)),
           "ARRIVAL_NOT_MET",
-          "模拟到达时间不满足本次要求");
+          "预计送达时间超出本次要求");
   }
 
   private boolean conflicts(String excluded, String ingredient) {

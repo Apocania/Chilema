@@ -113,11 +113,11 @@ export default function OrderDetailPage() {
           )}
           {o.paymentState === "PAID" && (
             <p>
-              <b>已通过模拟钱包支付</b>
+              <b>已通过钱包余额支付</b>
               <small>
                 {o.deliveryMode === "RIDER"
                   ? "由门店出餐，骑手交接配送"
-                  : "该订单使用模拟配送"}
+                  : "由平台合作运力配送"}
               </small>
             </p>
           )}

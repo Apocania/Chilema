@@ -95,7 +95,7 @@ export function AgentOrderCard({ card }: { card: Card }) {
       </p>
       <p className="agent-delivery">
         <Clock size={13} />
-        预计约 {card.snapshot.etaMinutes} 分钟 · 模拟
+        预计约 {card.snapshot.etaMinutes} 分钟送达
       </p>
       {card.orderId ? (
         <>

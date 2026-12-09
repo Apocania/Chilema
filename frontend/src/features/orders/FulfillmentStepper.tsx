@@ -35,7 +35,7 @@ export function FulfillmentStepper({ order }: { order: Order }) {
     return (
       <div className="terminal-state">
         {order.paymentState === "REFUNDED"
-          ? "款项已退回模拟钱包"
+          ? "款项已原路退回钱包"
           : "此订单已关闭"}
       </div>
     );

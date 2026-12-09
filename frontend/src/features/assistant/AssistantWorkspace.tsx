@@ -189,7 +189,7 @@ export default function AssistantWorkspace() {
               }[];
               return matches.length ? (
                 <details className="chat-memory-fact" key={event.seq}>
-                  <summary>本轮读取了 {matches.length} 条相关记忆</summary>
+                  <summary>已参考你的 {matches.length} 条口味习惯</summary>
                   {matches.map((m) => (
                     <p key={m.id}>
                       {m.summary}

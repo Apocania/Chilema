@@ -144,7 +144,7 @@ public class OrderService {
     require(time(order, "expires_at").isAfter(db.now()), "ORDER_EXPIRED", "订单已到期，请重新下单");
     long amount = n(order, "total_amount");
     db.lockWallet(user);
-    require(db.debit(user, amount) == 1, "INSUFFICIENT_BALANCE", "模拟钱包余额不足，可取消订单后重新选餐");
+    require(db.debit(user, amount) == 1, "INSUFFICIENT_BALANCE", "钱包余额不足，可取消订单后重新选餐");
     require(db.paid(orderId) == 1, "ORDER_EXPIRED", "订单已到期，本次不会扣款");
     db.payment(id(), orderId, amount);
     db.appendLedger(user, "PAYMENT", orderId, -amount, db.balance(user));
@@ -157,7 +157,7 @@ public class OrderService {
       db.reservationState(orderId, n(reservation, "sku_id"), "CONSUMED");
     }
     if (order.get("coupon_id") != null) db.couponState(n(order, "coupon_id"), "USED", orderId);
-    db.historyEvent(orderId, "PAID", "模拟钱包付款成功，等待店铺接单");
+    db.historyEvent(orderId, "PAID", "钱包付款成功，等待店铺接单");
     event(orderId, "order.paid");
     var store = db.store(n(order, "store_id"));
     if (store != null
@@ -206,7 +206,7 @@ public class OrderService {
       }
       if (order.get("coupon_id") != null) db.releaseCoupon(n(order, "coupon_id"), orderId);
       db.orderState(orderId, "REFUNDED", "CANCELLED");
-      db.historyEvent(orderId, "REFUNDED", "订单已取消，款项已退回模拟钱包");
+      db.historyEvent(orderId, "REFUNDED", "订单已取消，款项已原路退回钱包");
       event(orderId, "order.refunded");
       // The durable behavior sequence also wakes database catch-up when MQ is unavailable.
       // Projection treats this as source invalidation, never as a negative taste preference.

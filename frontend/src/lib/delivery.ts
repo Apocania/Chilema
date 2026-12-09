@@ -10,7 +10,7 @@ export function deliveryLabel(
     order?.deliveryMode === "SIMULATED" &&
     order.fulfillmentState === "COMPLETED"
   )
-    return "已模拟送达";
+    return "已送达";
   if (order?.deliveryMode !== "RIDER") return null;
   if (order.deliverySummary?.hasIssue) return "配送异常处理中";
   switch (order.deliverySummary?.status) {

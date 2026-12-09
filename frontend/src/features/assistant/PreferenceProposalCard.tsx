@@ -61,12 +61,12 @@ export function PreferenceProposalCard({
         <small>
           {(
             {
-              CONFIRMED: "该提案已确认，当前内容可在“我的偏好”中查看。",
+              CONFIRMED: "已记住这条口味偏好，当前内容可在“我的偏好”中查看。",
               DISMISSED: "已忽略，未保存。",
-              STALE: "偏好已变化，此提案不再生效。",
-              EXPIRED: "提案已过期，需要时可以重新告诉助手。",
+              STALE: "偏好已变化，此建议不再生效。",
+              EXPIRED: "该偏好建议已过期，需要时可以重新告诉助手。",
             } as Record<string, string>
-          )[proposal.status] ?? "提案已过期，需要重新确认。"}
+          )[proposal.status] ?? "该偏好建议已过期，需要重新确认。"}
         </small>
       )}
     </article>

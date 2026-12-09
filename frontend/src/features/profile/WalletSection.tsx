@@ -26,7 +26,7 @@ export function WalletSection() {
     <>
       <section className="wallet-card">
         <div>
-          <p>模拟钱包余额</p>
+          <p>账户余额</p>
           <h2>{s.wallet.data ? money(s.wallet.data.balance) : "读取中"}</h2>
           <small>
             本月消费 {money(stats(month, "PAYMENT"))} · 本月退款{" "}
@@ -56,7 +56,7 @@ export function WalletSection() {
             <div className="ledger-row" key={l.id}>
               <div>
                 {l.type === "OPENING" ? (
-                  "开户模拟余额"
+                  "新客礼金入账"
                 ) : (
                   <Link to={"/orders/" + l.orderId}>
                     {l.type === "REFUND" ? "订单退款" : "订单付款"}

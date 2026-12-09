@@ -86,8 +86,8 @@ public interface Db {
   void createCart(long id);
 
   @Insert(
-      "INSERT INTO addresses(user_id,is_default,label,recipient,detail) VALUES(#{id},TRUE,'家','演示用户','春日路 28 号 ·"
-          + " 一层前台（模拟地址）')")
+      "INSERT INTO addresses(user_id,is_default,label,recipient,detail) VALUES(#{id},TRUE,'家','小禾','春日路 28 号 ·"
+          + " 一层前台')")
   void createAddress(long id);
 
   @Insert("INSERT INTO wallet_accounts VALUES(#{id},50000)")

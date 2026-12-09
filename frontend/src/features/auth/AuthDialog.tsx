@@ -204,7 +204,7 @@ export function AuthForm({
             ? "店铺已创建，请先添加菜品并开启营业"
             : mode === "rider"
               ? "骑手账号已开通，随时可开启接单"
-              : "注册成功，¥500 模拟余额已到账";
+              : "注册成功，¥500 新客体验金已到账";
       onComplete(user, notice, nextIntent);
     } catch (e) {
       setError(e instanceof Error ? e.message : "提交未完成，请重试");
@@ -221,13 +221,6 @@ export function AuthForm({
     merchant: "商家开店",
     rider: "骑手注册",
   };
-
-  const demoAccounts =
-    intent === "merchant"
-      ? ["merchant1", "merchant2"]
-      : intent === "consumer"
-        ? ["demo", "demo2"]
-        : ["demo", "demo2", "merchant1", "merchant2"];
 
   const submitLabel =
     mode === "login"
@@ -267,8 +260,8 @@ export function AuthForm({
               ? "登录后直达骑手配送主页；普通账号也可一键开通骑手。"
               : "登录你的账号，系统将自动进入对应身份主页。"
           : mode === "rider"
-            ? "一步创建账号并开通骑手资格，同步获赠 ¥500 模拟点餐余额。"
-            : "每个新账号获得一次 ¥500 模拟余额，食客、商家与骑手身份共用账号。"}
+            ? "一步创建账号并开通骑手资格，同步获赠 ¥500 新客点餐余额。"
+            : "每个新账号获得一次 ¥500 新客体验金，食客、商家与骑手身份共用账号。"}
       </p>
       <form
         className="login-form auth-form"
@@ -350,33 +343,6 @@ export function AuthForm({
           )}
         </button>
       </form>
-      {mode === "login" && (
-        <details className="auth-demo" open={intent === "merchant"}>
-          <summary>使用项目演示账号</summary>
-          <p className="muted">
-            默认密码 chilema123 · 本机修改过时以实际密码为准
-          </p>
-          <div className="demo-merchant-quick">
-            {demoAccounts.map((name) => (
-              <button
-                key={name}
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setUsername(name);
-                  setPassword("chilema123");
-                }}
-              >
-                {name === "merchant1"
-                  ? "merchant1（一碗好饭 · 商家）"
-                  : name === "merchant2"
-                    ? "merchant2（青禾轻食 · 商家）"
-                    : name}
-              </button>
-            ))}
-          </div>
-        </details>
-      )}
     </>
   );
 }

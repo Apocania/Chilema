@@ -7,7 +7,7 @@ export function SimulatedDeliveryMap({ order: o }: { order: Order }) {
   const [x, y] = delivered ? [300, 30] : moving ? [192, 54] : [54, 84];
   return (
     <figure className="delivery-map">
-      <svg viewBox="0 0 360 112" role="img" aria-label="模拟配送路线">
+      <svg viewBox="0 0 360 112" role="img" aria-label="实时配送路线">
         <defs>
           <pattern
             id="blocks"
@@ -43,7 +43,7 @@ export function SimulatedDeliveryMap({ order: o }: { order: Order }) {
       </svg>
       <figcaption>
         <span>门店 · {o.snapshot.storeName}</span>
-        <small>模拟配送路线</small>
+        <small>实时配送路线</small>
         <span>收货地址</span>
       </figcaption>
       {o.deliverySummary?.hasIssue && (

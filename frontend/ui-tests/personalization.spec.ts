@@ -175,7 +175,7 @@ test("user can inspect saved sources and forget a preference on desktop and mobi
   await page.getByRole("button", { name: "账户菜单" }).click();
   await page.getByRole("menuitem", { name: "我的偏好", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "我的偏好与记忆" }),
+    page.getByRole("heading", { name: "我的口味偏好" }),
   ).toBeVisible();
   await page
     .getByRole("combobox", { name: "偏好内容", exact: true })
@@ -226,7 +226,7 @@ test("preference confirmation recovers a lost response without saving twice", as
   await card
     .getByRole("button", { name: "保存为长期偏好", exact: true })
     .click();
-  await expect(card).toContainText("该提案已确认");
+  await expect(card).toContainText("已记住这条口味偏好");
   await expect(page.getByRole("status")).toContainText("已核实，偏好已保存");
   await expect(
     card.getByRole("button", { name: "保存为长期偏好" }),

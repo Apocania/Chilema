@@ -105,10 +105,10 @@ public class FulfillmentService implements FulfillmentPort {
     db.fulfillment(id, next, "COMPLETED".equals(next) ? -1 : stepDelay);
     String description =
         switch (next) {
-          case "ACCEPTED" -> "模拟店铺已接单";
-          case "PREPARING" -> "店铺正在准备你的餐品（模拟）";
-          case "DELIVERING" -> "餐品已取走，配送途中（模拟）";
-          default -> "订单已模拟送达，祝你好胃口";
+          case "ACCEPTED" -> "门店已接单";
+          case "PREPARING" -> "门店正在备餐";
+          case "DELIVERING" -> "骑手配送中";
+          default -> "订单已送达，祝你好胃口";
         };
     db.historyEvent(id, next, description);
     orders.event(id, "order.status_changed");

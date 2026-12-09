@@ -71,7 +71,7 @@ test("真实 API：选餐、领券、付款、接单前退款与余额恢复", a
   await login.getByRole("button", { name: "开始点餐", exact: true }).click();
   await expect(login).toBeHidden();
   await page.getByRole("button", { name: "账户菜单" }).click();
-  await page.getByRole("menuitem", { name: /模拟钱包/ }).click();
+  await page.getByRole("menuitem", { name: /我的钱包/ }).click();
   await expect(page.locator(".wallet-card h2")).toHaveText(/^¥/);
   const initialBalance = await page.locator(".wallet-card h2").innerText();
   await page.getByRole("button", { name: "吃了吗首页", exact: true }).click();
@@ -108,14 +108,14 @@ test("真实 API：选餐、领券、付款、接单前退款与余额恢复", a
   const order = page.getByRole("region", { name: "订单详情" });
   await expect(order.getByText("等待付款", { exact: true })).toBeVisible();
   await order.getByRole("button", { name: /钱包支付/ }).click();
-  await expect(order.getByText("已通过模拟钱包支付")).toBeVisible();
+  await expect(order.getByText("已通过钱包余额支付")).toBeVisible();
   await order
     .getByRole("button", { name: "取消订单并退款", exact: true })
     .click();
   await expect(order.getByText("已退款", { exact: true })).toBeVisible();
   await order.getByRole("button", { name: "关闭", exact: true }).click();
   await page.getByRole("button", { name: "账户菜单" }).click();
-  await page.getByRole("menuitem", { name: /模拟钱包/ }).click();
+  await page.getByRole("menuitem", { name: /我的钱包/ }).click();
   await expect(page.locator(".wallet-card h2")).toHaveText(initialBalance);
   await expect(page.locator(".ledger-list")).toContainText("订单退款");
   await page.goto("/orders");

@@ -218,7 +218,7 @@ function useAssistantSession(
           `${card.cardId}:${card.cardRevision}`,
           { cardRevision: card.cardRevision },
         );
-        setNotice("模拟钱包支付成功");
+        setNotice("钱包支付成功");
       } else {
         await api(`/agent/cards/${card.cardId}/refresh`, {
           method: "POST",
@@ -300,7 +300,7 @@ function useAssistantSession(
         setNotice(
           confirm
             ? "已核实，偏好已保存，可在“我的偏好”中查看和修改。"
-            : "已核实，提案已忽略，未保存为长期偏好。",
+            : "已核实，该建议已忽略，未保存为长期偏好。",
         );
       } else {
         setNotice(

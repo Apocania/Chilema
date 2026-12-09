@@ -35,7 +35,7 @@ export function RiderRouteCard({ task }: { task: Active }) {
   const [x, y] = picked ? [230, 66] : [84, 72];
   return (
     <figure
-      aria-label="模拟导航路线"
+      aria-label="配送导航路线"
       className={
         "rider-route " +
         (picked ? "delivery-leg" : "pickup-leg") +
@@ -59,14 +59,14 @@ export function RiderRouteCard({ task }: { task: Active }) {
             异常挂起中，等待门店处理 · {task.issue}
           </p>
         )}
-        <span className="rider-map-note">模拟路线</span>
+        <span className="rider-map-note">推荐路线</span>
         <svg
           viewBox="0 0 354 112"
           role="img"
           aria-label={
             picked
-              ? "从门店送往收货点的模拟路线"
-              : "从骑手位置前往门店的模拟路线"
+              ? "从门店送往收货点的推荐路线"
+              : "从骑手位置前往门店的推荐路线"
           }
           preserveAspectRatio="xMidYMid meet"
         >

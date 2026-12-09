@@ -624,7 +624,7 @@ public class MerchantService implements CatalogManagement {
     var order = db.lockOrder(orderId);
     if (order == null || n(order, "store_id") != storeId)
       throw new ApiException(404, "ORDER_NOT_FOUND", "本店不存在该订单");
-    require("RIDER".equals(order.get("delivery_mode")), "NOT_RIDER_ORDER", "该订单使用模拟配送");
+    require("RIDER".equals(order.get("delivery_mode")), "NOT_RIDER_ORDER", "该订单由平台合作运力配送");
     require("PAID".equals(order.get("payment_state")), "FULFILLMENT_CONFLICT", "订单当前不可处理");
     String current = s(order, "fulfillment_state");
     if (step.after.equals(current)

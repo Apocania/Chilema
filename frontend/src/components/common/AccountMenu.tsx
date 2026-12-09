@@ -21,7 +21,7 @@ export function AccountMenu() {
       <Menu.Portal>
         <Menu.Content align="end" sideOffset={8} className="menu-pop">
           {item(
-            "模拟钱包 " + (s.wallet.data ? money(s.wallet.data.balance) : ""),
+            "我的钱包 " + (s.wallet.data ? money(s.wallet.data.balance) : ""),
             () => {
               rememberPortal(u.id, "consumer");
               s.navigate("/wallet");
@@ -38,21 +38,6 @@ export function AccountMenu() {
           {item("我的卡券", () => {
             rememberPortal(u.id, "consumer");
             s.navigate("/account?tab=coupons");
-          })}
-          <Menu.Separator />
-          {item("点餐商城", () => {
-            rememberPortal(u.id, "consumer");
-            s.navigate("/");
-          })}
-          {u.role === "MERCHANT"
-            ? item("商家工作台", () => {
-                rememberPortal(u.id, "merchant");
-                s.navigate("/merchant/overview");
-              })
-            : item("我要开店", () => s.openSheet("onboard"))}
-          {item(u.canDeliver ? "骑手工作台" : "开通骑手", () => {
-            if (u.canDeliver) rememberPortal(u.id, "rider");
-            s.navigate("/rider");
           })}
           <Menu.Separator />
           {item("退出登录", () => void s.auth.logout())}

@@ -193,9 +193,9 @@ export default function ProfilePanel({
           <span className="eyebrow">YOUR TASTE, YOUR CHOICE</span>
           <h1>
             <Leaf size={30} />
-            我的偏好与记忆
+            我的口味偏好
           </h1>
-          <p>推荐可以懂你，也始终由你决定。这里的长期偏好会跨会话保留。</p>
+          <p>推荐可以懂你，也始终由你决定。这里的长期偏好会自动保留。</p>
         </div>
         <Brain size={48} />
       </header>
@@ -218,7 +218,7 @@ export default function ProfilePanel({
               void patch({ personalizationEnabled: checked }, "推荐设置已更新")
             }
           />
-          使用画像优化推荐
+          开启个性化推荐
           <span>关闭后按当前要求推荐，已确认的排除食材仍会校验。</span>
         </label>
         <label>
@@ -228,11 +228,11 @@ export default function ProfilePanel({
             onCheckedChange={(checked) =>
               void patch(
                 { learningEnabled: checked },
-                checked ? "已从新行为恢复学习" : "已暂停学习新行为",
+                checked ? "已开启自动记录新口味" : "已暂停自动记录口味",
               )
             }
           />
-          从有效行为学习
+          根据点餐记录自动记录口味
           <span>只统计有效浏览、人工加购和确认付款；恢复时从新行为开始。</span>
         </label>
       </div>
@@ -456,18 +456,18 @@ export default function ProfilePanel({
       <section className="profile-box">
         <h2>
           <Brain size={19} />
-          跨会话记忆
+          历史口味与选餐记录
         </h2>
         <p>
-          只保存有来源的偏好与选餐经历。历史价格不作为下一次报价。忘记偏好会同时清除关联画像；忘记一条选餐经历会保留订单。
+          只保存有来源的偏好与选餐经历。历史价格不作为下一次报价。删除偏好会同步更新推荐参考；删除一条选餐记录会保留订单。
         </p>
         {memories.isPending ? (
-          <p>正在读取记忆…</p>
+          <p>正在读取历史记录…</p>
         ) : memories.error ? (
           <p role="alert">{memories.error.message}</p>
         ) : !memories.data?.length ? (
           <div className="profile-empty">
-            还没有长期记忆。确认偏好或完成有效选餐后，会在这里展示来源。
+            暂无历史记录，点餐或设置偏好后会展示在这里。
           </div>
         ) : (
           <ul className="profile-features">
@@ -499,7 +499,7 @@ export default function ProfilePanel({
                           `/me/memories/${memory.id}?revision=${p.revision}`,
                           { method: "DELETE" },
                         ),
-                      "已忘记这条记忆，旧记录不会重新生成它",
+                      "已删除这条记录，历史订单不会重新生成它",
                     )
                   }
                 >
@@ -514,7 +514,7 @@ export default function ProfilePanel({
         <div className="profile-box-title">
           <div>
             <h2>看看当前推荐</h2>
-            <p>基于已保存的偏好和当前菜单，不需要调用模型。</p>
+            <p>根据你的口味偏好与当前在售菜品实时筛选。</p>
           </div>
           <button
             disabled={recommendations.isFetching}
@@ -563,12 +563,12 @@ export default function ProfilePanel({
       </section>
       <section className="profile-reset">
         <div>
-          <h2>清空并暂停学习</h2>
-          <p>清除画像和可检索记忆，停止学习；订单、钱包和聊天历史保留。</p>
+          <h2>重置口味偏好</h2>
+          <p>清空已保存的偏好与记录并关闭自动记录；订单、钱包和聊天记录不受影响。</p>
         </div>
         {confirmReset ? (
           <div>
-            <p>确认清空长期画像与记忆，并暂停学习？</p>
+            <p>确认清空已保存的口味偏好与记录，并关闭自动记录？</p>
             <button
               disabled={busy}
               onClick={() =>
@@ -578,7 +578,7 @@ export default function ProfilePanel({
                     body: JSON.stringify({ revision: p.revision }),
                   });
                   setConfirmReset(false);
-                }, "已清空并暂停学习，旧行为不会回填")
+                }, "已清空偏好并暂停自动记录")
               }
             >
               确认清空
@@ -588,7 +588,7 @@ export default function ProfilePanel({
         ) : (
           <button disabled={busy} onClick={() => setConfirmReset(true)}>
             <Trash2 size={16} />
-            清空并暂停学习
+            重置口味偏好
           </button>
         )}
       </section>

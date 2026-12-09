@@ -55,7 +55,7 @@ test("管理员构造余额不足，用户端点击付款后核对真实记录",
   const { dialog, user } = await prepare(page, "测试钱包仅有 ¥10");
   await order(user);
   await user.getByRole("button", { name: /钱包支付/ }).click();
-  await expect(user.getByRole("status")).toContainText("模拟钱包余额不足");
+  await expect(user.getByRole("status")).toContainText("钱包余额不足");
   await dialog.getByRole("button", { name: "核对实际结果" }).click();
   await expect(dialog).toContainText("钱包未扣款");
   await expect(dialog).toContainText("实际 1000");

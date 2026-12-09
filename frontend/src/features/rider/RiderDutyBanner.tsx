@@ -99,7 +99,7 @@ export function RiderDutyBanner({
 
           <h1>
             <Bike aria-hidden="true" />
-            骑手工作台
+            骑手配送大厅
           </h1>
           <p className="rider-hero-sub">
             {online

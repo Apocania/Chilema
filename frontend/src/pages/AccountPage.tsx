@@ -6,7 +6,7 @@ import { WalletSection } from "@/features/profile/WalletSection";
 import ProfilePanel from "@/features/profile/TasteProfileSection";
 import { money } from "@/lib/api";
 const tabs = {
-  wallet: "模拟钱包",
+  wallet: "我的钱包",
   preferences: "我的偏好",
   addresses: "收货地址",
   coupons: "我的卡券",
